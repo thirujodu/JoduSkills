@@ -42,12 +42,12 @@
 - Record actual test results, verified browser behavior, limitations, and the next milestone.
 
 ## Current verified project state
-- The current task is V1.0 Railway deployment preparation, not new product development. Production configuration and deployment documentation exist; no GitHub push, Railway deployment, production migration, or production data transfer has occurred.
-- Python Programming and the Python internship program are published in the local database. The latest backend suite passed 82 tests; local Django checks and migration consistency passed; frontend lint/build passed.
+- The application is deployed on Railway. Git is on `main` at `7b894b3` (`Fix internship curriculum loading and plan switching`) and tracks `origin/main`. The current local public-registration guard is uncommitted and unreleased; do not commit, push, or deploy it without owner approval.
+- Python Programming and the Python internship program are published in production. The latest local backend suite passed 84 tests; Django checks, migration consistency, frontend lint, and frontend production build passed.
 - `check --deploy` exited successfully with 46 advisory warnings: 44 schema-generation advisories and two HSTS subdomain/preload advisories. Do not claim a warning-free deployment check.
-- Git and Docker are unavailable in the current workspace, which has no `.git` metadata. Source/config/docs secret-pattern scanning found no high-confidence credential patterns but excluded `.env`, private media, generated output, and dependency directories; Git history and tracked-file scans are still required before pushing.
-- See `DEPLOYMENT_GUIDE.md` for deployment steps, remaining blockers, backup/restore, rollback, and public-launch business information requirements. Public registration must not open until required legal/privacy details are confirmed.
-- Deployment browser checks confirmed the paid internship enrollment and official certificate notices are Coming Soon and responsive at 320, 375, 768, 1024, and 1440px. The curriculum section remained loading; the complete learner browser journey is not verified by the deployment task. Consult `DEVELOPMENT_STATUS.md` before reporting completion.
+- Production verification confirms the public homepage, health, course catalog, and internship APIs respond successfully; the one-month and three-month internship pages render four and twelve weeks. Anonymous requests to student resources return 401. The production registration form is still exposed until the local guard is released.
+- Production learner writes were not attempted. The full authenticated learner journey, Admin CRUD, applied production migration state, Railway media-volume attachment, and backup/restore readiness remain unverified. Consult `DEVELOPMENT_STATUS.md` before reporting completion.
+- See `DEPLOYMENT_GUIDE.md` for deployment steps, migration, backup/restore, rollback, and public-launch business requirements. Public registration must remain closed until the required legal/privacy details are confirmed.
 - Payment processing, paid internship enrollment, and official certificate issuance remain disabled. Never represent demo certificate previews as issued credentials.
 - Any production database release must use a reviewed backup and migration plan; never run seed/reset operations on every restart or copy the local database wholesale.
 - Local development origins remain `http://127.0.0.1:8000` (Django) and `http://127.0.0.1:5173` (Vite).

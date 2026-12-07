@@ -1,22 +1,19 @@
 # JoduSkills V1.0 Deployment Guide
 
-This guide prepares the existing React/Django application for Railway. It does not create Railway resources, publish the repository, run a production migration, or transfer local database records.
+This guide documents the existing Railway deployment and safe future releases. The application is live; do not create a replacement project or transfer local database records.
 
-## Current preparation and blockers
+## Current production state and blockers
 
 - Railway is configured to build the root `Dockerfile`. The image builds the React app, collects Django and React static files, and runs Gunicorn.
 - Railway runs `python manage.py migrate --noinput` as a pre-deploy release command. Migrations do not run on normal container restarts. Review and back up before every release that changes database schema.
 - The production settings require a secret key, explicit HTTPS origins, and MySQL service credentials. Payment processing, paid internship enrollment, and certificate issuance default to disabled.
 - Local Python course and internship curricula are reproducible from the reviewed source commands; no database dump, student, attempt, enrollment, or development account is part of this deployment process.
-- The local Git repository is initialized on `main` and has no commits yet. The first-commit candidate files were scanned without printing secret values; no high-confidence exposed credential was identified, and there is no Git history to scan. No commit or push has been performed. Docker is unavailable locally, so the image cannot be built here.
+- GitHub `main` tracks `origin/main` at `7b894b3` (`Fix internship curriculum loading and plan switching`), which is deployed. The current local registration guard is not deployed. Actual Railway volume attachment, database backup schedule, and restore readiness require verification in the Railway console.
 - Before enabling public registration, supply and review the business/privacy details listed in [Public launch information still needed](#public-launch-information-still-needed).
 
-## 1. Create a private GitHub repository
+## 1. Existing private GitHub repository
 
-1. Sign in to the intended GitHub account.
-2. Create a new **private** repository in GitHub. Do not initialize it with a README, license, or `.gitignore`; this workspace already has project files and its local Git repository is initialized on `main`.
-3. Before pushing, scan the working tree with an approved secret scanner (for example, Gitleaks) and inspect the staged file list. Do not stage `.env` files, media, database dumps, or credentials. The root `.gitignore` excludes these; `.env.example` templates are safe to keep.
-4. Because this workspace has no existing `.git` history, there is no local Git history to scan. Do not push until the complete source tree has been scanned.
+The existing repository is `thirujodu/JoduSkills`; do not create a replacement repository. Before any future push, scan the current working tree and inspect staged paths. Do not stage `.env` files, media, database dumps, or credentials. This checkout has Git history, so review both the changes and repository history as appropriate.
 
 From PowerShell:
 
@@ -82,9 +79,12 @@ Set these variables on the **application** service. Use Railway's private servic
 | `DB_CONN_MAX_AGE` | `60` |
 | `MEDIA_ROOT` | `/app/backend/media` |
 | `LOG_LEVEL` | `INFO` |
+| `ENABLE_PUBLIC_REGISTRATION` | `False` until all public-launch legal/privacy requirements are confirmed |
 | `ENABLE_LIVE_PAYMENTS` | `False` |
 | `ENABLE_PAID_INTERNSHIP_ENROLLMENT` | `False` |
 | `ENABLE_CERTIFICATE_ISSUANCE` | `False` |
+
+The backend reads `ENABLE_PUBLIC_REGISTRATION` at runtime and defaults it to `False` in production. Set it explicitly to `False` on Railway. The frontend flag, `VITE_ENABLE_PUBLIC_REGISTRATION=false`, is compiled into the image by the root `Dockerfile`; it is not a Railway runtime variable. Keep both flags false until public-launch requirements are approved.
 
 Generate a key locally and paste it directly into Railway's variable editor; do not save it in the repository:
 

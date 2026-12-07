@@ -33,6 +33,14 @@ class RegisterView(AuthScopedThrottleMixin, generics.CreateAPIView):
     permission_classes = [AllowAny]
 
     def create(self, request, *args, **kwargs):
+        if not settings.ENABLE_PUBLIC_REGISTRATION:
+            return Response(
+                {
+                    "detail": "Public registration is not available yet.",
+                    "code": "registration_disabled",
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
