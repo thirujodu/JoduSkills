@@ -3,6 +3,19 @@
 ## Project objective
 JoduSkills is an EdTech platform for students and graduates. The learning hierarchy is Category -> Course -> Module -> Topic -> Assessment. Internship training is managed through a separate Django-backed program, plan, weekly module, assignment, project, submission, mentor evaluation, and completion workflow.
 
+## V1.1 Python Beginner-to-Advanced curriculum (local branch, in progress — not deployed)
+- Branch `feature/v1.1-python-advanced-curriculum` (from `main` at `47112fb`, production V1.0.2) is expanding the
+  published `python-programming` course from 3 modules/9 topics to a complete, required 35-module/150-topic
+  Beginner-to-Advanced curriculum, entirely as new, unpublished, additive content. See
+  [`backend/documentation/PYTHON_CURRICULUM_V1_1_BLUEPRINT.md`](./backend/documentation/PYTHON_CURRICULUM_V1_1_BLUEPRINT.md)
+  for the full plan and
+  [`backend/documentation/PYTHON_CURRICULUM_V1_1_PROGRESS_MANIFEST.md`](./backend/documentation/PYTHON_CURRICULUM_V1_1_PROGRESS_MANIFEST.md)
+  for the authoritative, resumable per-module/topic status.
+- As of the latest session: 4 of 150 planned topics are authored and code-validated (across modules #12, #13,
+  #14, #27); the remaining 146 topics, 35 mini projects, and 10 real-world projects are still planned. Nothing
+  from this branch has been published, committed, pushed, or deployed; the production course described below is
+  unaffected.
+
 ## Current implementation
 - Frontend: React 19, Vite, and React Router in `frontend`.
 - Initial page loads show a 6-second JoduSkills intro with the existing logo, letter-by-letter title, and left-to-right tagline. It waits for auth restoration and the initial route, holds the complete brand while startup is delayed, respects reduced-motion preferences, and does not replay during internal route navigation.

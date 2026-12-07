@@ -1,6 +1,67 @@
 # JoduSkills Development Status
 
+## Current milestone: V1.1 Python Beginner-to-Advanced curriculum (35-module blueprint + infrastructure)
+
+**Status: in progress, local only, not committed, pushed, published, or deployed.** Work is on branch
+`feature/v1.1-python-advanced-curriculum`, created from `main` at `47112fb` (production release V1.0.2) after
+confirming a clean working tree. This milestone supersedes nothing below; the published `python-programming`
+course and the production-readiness status it describes remain accurate and untouched. This replaces the
+previous 11-module/25-topic version of this entry with the complete, required 35-module scope.
+
+- Replaced [`PYTHON_CURRICULUM_V1_1_BLUEPRINT.md`](./backend/documentation/PYTHON_CURRICULUM_V1_1_BLUEPRINT.md)
+  with the full, required 35-module curriculum (150 planned topics total, matching the requested ≥150-topic,
+  ≥2,250-interview-question, ≥1,500-MCQ, ≥450-example, ≥450-exercise targets exactly at the per-topic schema
+  level), arranged in a logical prerequisite-based learning order, with an explicit non-destructive mapping
+  between the existing 3 published Beginner modules and the new 35-module taxonomy (new modules are created as
+  their own unpublished rows that extend, not duplicate, existing content; nothing existing is renamed, merged,
+  or reordered).
+- Added [`PYTHON_CURRICULUM_V1_1_PROGRESS_MANIFEST.md`](./backend/documentation/PYTHON_CURRICULUM_V1_1_PROGRESS_MANIFEST.md):
+  the authoritative, resumable per-module/topic status ledger (Planned/Authored/Code validated/Content
+  reviewed/Ready for import/Imported as draft/Ready for publication) and the exact next task, so a future session
+  can resume without repeating finished work or claiming unfinished work as done.
+- Upgraded `apps/courses/curriculum_expansion.py`'s per-topic schema to add `definition` and `best_practices`
+  fields (mapped to the existing `ContentBlock.BlockType.DEFINITION` and `.TIP` block types), covering the
+  additional tutorial-content requirements (explicit definition and best-practices sections) beyond the original
+  9-field schema. Every topic now yields 13 content blocks (was 11), 3 code examples, 15 interview questions, 3
+  practice exercises, and 1 assessment with 10 MCQs/40 options. The engine's safety properties are unchanged:
+  additive-only, never touches published rows, protects administrator edits as conflicts, always creates
+  unpublished rows, and runs inside one `transaction.atomic()` block with exact, trace-free `validate-only`/
+  `preview` modes (same real database operations, then rolled back).
+- Restructured the pilot content: the former single `python-error-and-file-handling` module (2 topics) is split
+  into two separate modules matching the new taxonomy's numbering — `exception-handling` (#13) and
+  `file-handling` (#14) — with no compatibility risk, since neither was ever applied to any persistent database.
+- Authored and verified 2 additional new topics in 2 further modules: `python-modules-and-packages` (#12,
+  "Creating and Importing Modules") and `python-scope-and-namespaces` (#27, "Local, Global, and Nonlocal Scope").
+  **Actual total so far: 4 authored topics across 4 modules, out of the 150-topic/35-module target (2.7%).**
+  Every one of the 4 topics' 12 code examples and 12 practice-exercise solutions was executed in an isolated
+  local subprocess (`python -I -c`, timeout-bounded) and its output verified to match the stored expected output
+  exactly, using only `tempfile`-based local fixtures for file operations — no production service or credential
+  was touched.
+- Updated `apps/courses/test_curriculum_expansion.py` for the upgraded schema and the 2-module split, and made
+  the additive-apply test generic over however many modules/topics are in `NEW_MODULES` (not hardcoded to 2),
+  so it automatically covers all 4 current modules and any future ones without further test edits.
+- **Test results:** `python manage.py test` — **103 tests passed** (84 pre-existing + 19 curriculum-expansion,
+  unchanged in count from the prior milestone entry, now exercising 4 modules instead of 1). `python manage.py
+  check` passed. `python manage.py makemigrations --check --dry-run` found no model changes (schema upgrade is
+  data-shape only, no new Django model fields). Frontend was not touched, so no frontend lint/build was required.
+- **Actual content counts (verified, not estimated):** 4 of 35 modules have any authored content; 4 of 150
+  topics (2.7%); 52 content blocks; 12 code examples; 60 interview questions (of 2,250 target); 40 MCQs with 160
+  options (of 1,500 MCQ target); 12 practice exercises; 0 of 35 mini projects; 0 of 10 real-world projects; 0
+  study materials. None of the 4 authored topics have had a dedicated editorial content-quality review yet (all
+  are at "Code validated" status, not "Content reviewed"), and **none have been imported into any real (non-test)
+  database** — every verification above used Django's isolated, per-test-run database only.
+- **Deliberately not done in this milestone:** authoring the remaining 146 planned topics across 31 modules, the
+  35 mini projects, the 10 real-world projects, study materials, any publication of new content, any change to
+  the existing Beginner tier, any frontend change (none is needed; new content stays invisible until published),
+  and running `expand_python_curriculum --apply` against any real local development database (only Django's
+  isolated test database has been used so far). The course is **not** complete; see the progress manifest for
+  the exact resume point.
+- **Next milestone:** continue authoring in batches per the manifest's resume point (Module 15 "Object-Oriented
+  Programming" or Module 11 "Comprehensions" next), updating the manifest and this file with real counts after
+  each batch, and running the full test suite each time.
+
 ## Current follow-up: Production readiness
+
 
 **Status: The internship curriculum fix is deployed and verified.** A separate public-registration guard is local only and has not been committed, pushed, or deployed. The current status below supersedes archived Milestone 2E notes later in this file, which were written before the course was published.
 
