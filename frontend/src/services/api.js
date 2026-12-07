@@ -158,7 +158,10 @@ export const assessmentService = {
 
 export const internshipService = {
   programs: () => apiRequest('/internships/programs/'),
-  program: (slug, plan) => apiRequest(`/internships/programs/${encodeURIComponent(slug)}/${plan ? `?plan=${encodeURIComponent(plan)}` : ''}`),
+  program: (slug, plan, options = {}) => apiRequest(
+    `/internships/programs/${encodeURIComponent(slug)}/${plan ? `?plan=${encodeURIComponent(plan)}` : ''}`,
+    options,
+  ),
   eligibility: (program, plan) => apiRequest(`/internships/eligibility/?program=${encodeURIComponent(program)}&plan=${encodeURIComponent(plan)}`),
   enroll: (programSlug, planSlug) => apiRequest('/internships/enrollments/', {
     method: 'POST',

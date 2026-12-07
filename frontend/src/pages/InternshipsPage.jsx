@@ -26,7 +26,19 @@ function ProgramCard({ program }) {
   )
 }
 
-function ProgramDetails({ program, selectedPlan, setSelectedPlan, selectedPlanDetail, onEnroll, eligibility, busy, error, user }) {
+function ProgramDetails({
+  program,
+  selectedPlan,
+  onSelectPlan,
+  selectedPlanDetail,
+  curriculumStatus,
+  curriculumError,
+  onEnroll,
+  eligibility,
+  busy,
+  error,
+  user,
+}) {
   const plans = program.plans || []
   return (
     <>
@@ -46,7 +58,7 @@ function ProgramDetails({ program, selectedPlan, setSelectedPlan, selectedPlanDe
               className={`internship-plan-card ${selectedPlan?.slug === plan.slug ? 'internship-plan-selected' : ''}`}
               key={plan.id}
               type="button"
-              onClick={() => setSelectedPlan(plan)}
+              onClick={() => onSelectPlan(plan)}
               aria-pressed={selectedPlan?.slug === plan.slug}
             >
               <span className="eyebrow">{plan.name}</span>
@@ -61,7 +73,9 @@ function ProgramDetails({ program, selectedPlan, setSelectedPlan, selectedPlanDe
       {selectedPlan && (
         <section className="internship-curriculum-section">
           <div className="internship-section-heading"><div><span className="eyebrow">{selectedPlan.name.toUpperCase()}</span><h2>Weekly curriculum</h2></div></div>
-          {selectedPlanDetail?.modules?.length ? (
+          {curriculumStatus === 'loading' ? <p className="internship-muted">Loading the published curriculum…</p>
+            : curriculumStatus === 'error' ? <p className="internship-error" role="alert">{curriculumError}</p>
+              : selectedPlanDetail?.modules?.length ? (
             <div className="internship-week-list">
               {selectedPlanDetail.modules.map((module) => (
                 <article className="internship-week-card" key={module.id}>
@@ -73,8 +87,8 @@ function ProgramDetails({ program, selectedPlan, setSelectedPlan, selectedPlanDe
                 </article>
               ))}
             </div>
-          ) : <p className="internship-muted">{busy ? 'Loading the published curriculum…' : 'No published weekly curriculum is available for this plan.'}</p>}
-          {selectedPlanDetail?.projects?.length > 0 && (
+              ) : <p className="internship-muted">No published weekly curriculum is available for this plan.</p>}
+          {['ready', 'empty'].includes(curriculumStatus) && selectedPlanDetail?.projects?.length > 0 && (
             <div className="internship-project-preview">
               <span className="eyebrow">PRACTICAL PROJECT</span>
               {selectedPlanDetail.projects.map((project) => <article key={project.id}><h3>{project.title}</h3><p>{project.problem_statement}</p></article>)}
@@ -111,8 +125,12 @@ export default function InternshipsPage() {
   const { user } = useAuth()
   const [programs, setPrograms] = useState([])
   const [program, setProgram] = useState(null)
-  const [selectedPlan, setSelectedPlan] = useState(null)
+  const selectedPlanSlug = searchParams.get('plan')
+  const selectedPlan = program?.plans.find((plan) => plan.slug === selectedPlanSlug) || program?.plans[0] || null
+  const activePlanSlug = selectedPlan?.slug
   const [selectedPlanDetail, setSelectedPlanDetail] = useState(null)
+  const [curriculumStatus, setCurriculumStatus] = useState('idle')
+  const [curriculumError, setCurriculumError] = useState('')
   const [eligibility, setEligibility] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -126,9 +144,10 @@ export default function InternshipsPage() {
           if (!active) return
           setProgram(data)
           setSelectedPlanDetail(null)
+          setLoadedDetailsKey('')
+          setCurriculumStatus('idle')
+          setCurriculumError('')
           setError('')
-          const wanted = searchParams.get('plan')
-          setSelectedPlan(data.plans.find((plan) => plan.slug === wanted) || data.plans[0] || null)
         })
         .catch((requestError) => active && setError(requestError.message))
     } else {
@@ -138,43 +157,54 @@ export default function InternshipsPage() {
           setPrograms(data)
           setError('')
           setProgram(null)
-          setSelectedPlan(null)
           setSelectedPlanDetail(null)
+          setLoadedDetailsKey('')
+          setCurriculumStatus('idle')
+          setCurriculumError('')
         })
         .catch((requestError) => active && setError(requestError.message))
     }
     return () => { active = false }
-  }, [programSlug, searchParams])
+  }, [programSlug])
 
   useEffect(() => {
-    if (!paidInternshipEnrollmentEnabled || !programSlug || !selectedPlan || program?.slug !== programSlug) return
-    let active = true
-    const requestKey = `${programSlug}:${selectedPlan.slug}`
-    internshipService.program(programSlug, selectedPlan.slug)
+    if (!programSlug || !activePlanSlug || program?.slug !== programSlug) return
+    const controller = new AbortController()
+    const requestKey = `${programSlug}:${activePlanSlug}`
+    internshipService.program(programSlug, activePlanSlug, { signal: controller.signal })
       .then((data) => {
-        if (!active) return
+        if (controller.signal.aborted) return
         setSelectedPlanDetail(data)
         setLoadedDetailsKey(requestKey)
+        setCurriculumStatus(data.modules?.length ? 'ready' : 'empty')
       })
-      .catch((requestError) => active && setError(requestError.message))
-    return () => { active = false }
-  }, [programSlug, selectedPlan, program])
+      .catch((requestError) => {
+        if (controller.signal.aborted) return
+        setSelectedPlanDetail(null)
+        setLoadedDetailsKey(requestKey)
+        setCurriculumStatus('error')
+        setCurriculumError(requestError.message || 'Unable to load the published curriculum. Please try again.')
+      })
+    return () => controller.abort()
+  }, [programSlug, activePlanSlug, program?.slug])
 
   useEffect(() => {
-    if (!paidInternshipEnrollmentEnabled || user?.role !== 'STUDENT' || !programSlug || !selectedPlan) return
+    if (!paidInternshipEnrollmentEnabled || user?.role !== 'STUDENT' || !programSlug || !activePlanSlug) return
     let active = true
-    internshipService.eligibility(programSlug, selectedPlan.slug)
+    internshipService.eligibility(programSlug, activePlanSlug)
       .then((data) => active && setEligibility(data))
       .catch((requestError) => active && setError(requestError.message))
     return () => { active = false }
-  }, [user, programSlug, selectedPlan])
+  }, [user, programSlug, activePlanSlug])
 
   const visibleProgram = program?.slug === programSlug ? program : null
   const visibleEligibility = eligibility?.program === programSlug && eligibility?.plan === selectedPlan?.slug
     ? eligibility
     : null
-  const detailRequestKey = selectedPlan ? `${programSlug}:${selectedPlan.slug}` : ''
-  const curriculumLoading = Boolean(detailRequestKey && loadedDetailsKey !== detailRequestKey)
+  const detailRequestKey = activePlanSlug ? `${programSlug}:${activePlanSlug}` : ''
+  const visibleCurriculumStatus = detailRequestKey && loadedDetailsKey !== detailRequestKey
+    ? 'loading'
+    : curriculumStatus
 
   async function enroll() {
     if (!paidInternshipEnrollmentEnabled || !program || !selectedPlan) return
@@ -210,14 +240,13 @@ export default function InternshipsPage() {
         <ProgramDetails
           program={visibleProgram}
           selectedPlan={selectedPlan}
-          setSelectedPlan={(plan) => {
-            setSelectedPlan(plan)
-            navigate(`/internships/${program.slug}?plan=${encodeURIComponent(plan.slug)}`, { replace: true })
-          }}
+          onSelectPlan={(plan) => navigate(`/internships/${program.slug}?plan=${encodeURIComponent(plan.slug)}`, { replace: true })}
           selectedPlanDetail={selectedPlanDetail}
+          curriculumStatus={visibleCurriculumStatus}
+          curriculumError={curriculumError}
           onEnroll={enroll}
           eligibility={visibleEligibility}
-          busy={busy || curriculumLoading}
+          busy={busy}
           error={error}
           user={user}
         />

@@ -1,28 +1,27 @@
 # JoduSkills Development Status
 
-## Current milestone: V1.0 - Railway deployment preparation
+## Current follow-up: Internship weekly curriculum loading
 
-**Status: Local deployment configuration and documentation are prepared. No GitHub push, Railway deployment, production migration, or production data transfer has been performed.** The current status below supersedes archived Milestone 2E notes later in this file, which were written before the course was published.
+**Status: The application is live on Railway.** This checkout contains a local internship-curriculum loading fix that has not been committed, pushed, or deployed. The current status below supersedes archived Milestone 2E notes later in this file, which were written before the course was published.
 
-### V1.0 deployment preparation
+### Production deployment record
 
 - Added the Railway Docker deployment, production Django settings, Gunicorn startup, database-aware health check, same-origin React/Django routing, WhiteNoise static serving, private persistent-media configuration, and a release-only migration command. Production payment processing, paid internship enrollment, and certificate issuance default to disabled.
 - Added [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md) with private GitHub setup, Railway/MySQL configuration, reviewed course-content transfer, migration and superuser steps, domain/HTTPS checks, backup/restore, rollback, and future-release guidance.
-- Curriculum transfer uses reviewed, source-controlled commands rather than a local database dump. The published Python course passed `validate_publication`: 3 modules, 9 topics, 99 lesson blocks, 27 examples, 135 interview questions, 27 exercises, 9 assessments, 90 MCQs, 360 options, and 3 mini projects. The published Python internship program and its plans were confirmed in the local database. No learner accounts, progress, attempts, or private media were copied.
+- The production Python course and internship program are published. The course has 3 modules, 9 topics, 99 lesson blocks, 27 examples, 135 interview questions, 27 exercises, 9 assessments, 90 MCQs, 360 options, and 3 mini projects. No local learner accounts, progress, attempts, or private media were transferred.
 - `python manage.py test` — **82 tests passed**. `python manage.py check` passed. `python manage.py makemigrations --check --dry-run` under local settings found no model changes. `validate_publication python-programming` passed.
 - `python manage.py check --deploy` exited successfully with 46 advisory warnings: 44 existing drf-spectacular schema warnings and two HSTS subdomain/preload advisories that require a confirmed domain policy. A separate production-settings migration check could not verify MySQL connectivity using its dummy hostname; the local-settings migration consistency check passed.
 - `collectstatic` copied 191 files and post-processed 176. Django client checks returned 200 for the SPA, course route, logo, fonts, JavaScript, and CSS; media and an unknown API route returned 404.
 - `npm.cmd run lint` and `npm.cmd run build` passed. A clean `npm ci` and frontend checks passed in an isolated copy. The final same-origin production build used `/api/v1`; scanning its output found no `localhost:8000` or `127.0.0.1:8000` API references. The initial workspace `npm ci` encountered a Windows file lock, so the existing dependency tree was repaired without stopping the running process.
 - Browser verification confirmed the internship enrollment and certificate pages display Coming Soon and have no horizontal overflow at 320, 375, 768, 1024, or 1440px. The curriculum section remained in a loading state during that browser pass; a full browser learner journey is not verified by this deployment task.
-- The local Git repository is initialized on `main` and has no commits yet. The first-commit audit scanned all non-ignored candidate files without printing secret values; no high-confidence private-key, cloud-key, GitHub-token, payment-secret, or real hardcoded-credential finding was identified. Assignment-pattern matches were reviewed and came from environment-backed settings, test fixtures, examples, and Docker build-time dummy values. Git history does not yet exist. Ignore rules now cover common environment, database backup, log, private media, virtual-environment, and credential/key-file variants. `backend/start.sh` was converted to LF and is enforced by `.gitattributes`. Docker and Gitleaks are unavailable locally, so no image build or Gitleaks run was performed. No commit or push was made.
-- No production resource was created and no credentials were published. Public registration must wait for the missing business identity, address, applicable privacy rules, retention/deletion process, hosting/data-location details, age policy, and legal review listed in the deployment guide.
+- Follow-up investigation confirmed the curriculum API returns four modules for the one-month plan and twelve for the three-month plan in production. The deployed page remains stuck because the curriculum request was gated on the disabled paid-enrollment flag. The local frontend now requests published curriculum independently of that flag and derives the selected plan from the URL, avoiding a duplicate program fetch that could leave plan switches loading. Local browser verification rendered both durations and switched between them; the enrollment notice remains Coming Soon. The internship backend suite passed 14 tests, frontend lint passed without warnings, and the production frontend build passed. No production data was changed; the frontend fix is not yet deployed, so the live page still shows the loading state.
+- Git is on `main` at `695cec6` (`Initial production release - JoduSkills V1.0`) and tracks `origin/main`. The internship curriculum fix remains uncommitted. The earlier first-commit secret-scan notes describe that initial release only; review current changes before committing or pushing.
+- The site is live on Railway. Public registration must wait for the missing business identity, address, applicable privacy rules, retention/deletion process, hosting/data-location details, age policy, and legal review listed in the deployment guide.
 
-### Deployment blockers and remaining steps
+### Current verification and remaining steps
 
-- Review the final candidate and staged-file lists, create/select a private GitHub repository, and obtain explicit approval before committing or pushing.
-- Install or otherwise provide Docker to build and validate the deployment image locally.
-- Complete the manual Railway setup in [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md), verify Railway/MySQL and HTTPS configuration, run the reviewed release migration, import/validate approved course content, and create the production administrator securely.
-- Complete staging and production-like browser checks for registration/login, session restoration, course learning and assessments, topic locking, dashboard, private downloads, and disabled commercial endpoints before public launch.
+- Review the local internship curriculum fix before committing or pushing. It has not been deployed.
+- Complete staging and production-like browser checks for registration/login, session restoration, course learning and assessments, topic locking, dashboard, private downloads, and disabled commercial endpoints before opening public registration.
 
 ## Previously completed product work
 

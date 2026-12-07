@@ -224,6 +224,45 @@ class InternshipWorkflowTests(TestCase):
         self.assertEqual(len(response.data["modules"]), 1)
         self.assertEqual(response.data["modules"][0]["assignments"], [])
 
+    @override_settings(ENABLE_PAID_INTERNSHIP_ENROLLMENT=False)
+    def test_public_plan_curricula_are_available_while_enrollment_is_disabled(self):
+        three_months = InternshipPlan.objects.create(
+            slug="three-month",
+            name="Three Months Internship",
+            duration_days=90,
+            price=Decimal("799.00"),
+            description="A 90-day Python internship.",
+            is_published=True,
+        )
+        self.program.plans.add(three_months)
+        three_month_module = InternshipModule.objects.create(
+            program=self.program,
+            plan=three_months,
+            week_number=1,
+            title="Three-month curriculum week",
+            learning_objectives="Practice longer-term planning.",
+            lesson_content="Build an incremental project plan and validate each delivery.",
+            is_published=True,
+        )
+
+        one_month_response = self.client.get(
+            f"/api/v1/internships/programs/{self.program.slug}/?plan={self.plan.slug}"
+        )
+        three_month_response = self.client.get(
+            f"/api/v1/internships/programs/{self.program.slug}/?plan={three_months.slug}"
+        )
+
+        self.assertEqual(one_month_response.status_code, 200)
+        self.assertEqual(
+            [module["id"] for module in one_month_response.data["modules"]],
+            [self.module.id],
+        )
+        self.assertEqual(three_month_response.status_code, 200)
+        self.assertEqual(
+            [module["id"] for module in three_month_response.data["modules"]],
+            [three_month_module.id],
+        )
+
     def test_enrollment_snapshots_price_and_stays_payment_pending(self):
         enrollment, payment = create_pending_enrollment(self.student, self.program, self.plan)
         self.plan.price = Decimal("499.00")
