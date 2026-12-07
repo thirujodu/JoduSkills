@@ -3,6 +3,9 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, Mail, ShieldCheck, UserRound } from 'lucide-react'
 import useAuth from '../hooks/useAuth'
 
+const publicRegistrationEnabled = import.meta.env.VITE_ENABLE_PUBLIC_REGISTRATION === 'true'
+  || (import.meta.env.DEV && import.meta.env.VITE_ENABLE_PUBLIC_REGISTRATION !== 'false')
+
 const headings = {
   login: ['Welcome back', 'Sign in to pick up where you left off.'],
   register: ['Create your account', 'Start learning at your own pace.'],
@@ -35,7 +38,10 @@ export default function AuthPage({ mode }) {
   const isRegister = mode === 'register'
   const isForgot = mode === 'forgot'
   const isReset = mode === 'reset'
-  const [title, subtitle] = headings[mode] || headings.login
+  const registrationDisabled = isRegister && !publicRegistrationEnabled
+  const [title, subtitle] = registrationDisabled
+    ? ['Registration is coming soon', 'We are confirming privacy and launch details before opening public accounts.']
+    : headings[mode] || headings.login
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -93,7 +99,8 @@ export default function AuthPage({ mode }) {
         <Link className="auth-back" to={mode === 'login' ? '/' : '/login'}><ArrowLeft size={15} /> {mode === 'login' ? 'Back to home' : 'Back to sign in'}</Link>
         <span className="eyebrow">{isRegister ? 'JOIN JODUSKILLS' : isForgot || isReset ? 'ACCOUNT RECOVERY' : 'YOUR LEARNER SPACE'}</span>
         <h1>{title}</h1><p className="auth-subtitle">{subtitle}</p>
-        {sent ? <div className="auth-success" role="status"><div><Mail size={22} /></div><h2>Check your inbox</h2><p>{message}</p><Link className="button button-outline button-full" to="/login">Return to sign in <ArrowRight size={15} /></Link></div> : <form className="auth-form" onSubmit={handleSubmit}>
+        {registrationDisabled ? <div className="auth-success" role="status"><div><ShieldCheck size={22} /></div><h2>Public registration is not available yet</h2><p>We’ll open new accounts after the remaining privacy and launch requirements are confirmed.</p><Link className="button button-outline button-full" to="/login">Sign in to an existing account <ArrowRight size={15} /></Link></div>
+          : sent ? <div className="auth-success" role="status"><div><Mail size={22} /></div><h2>Check your inbox</h2><p>{message}</p><Link className="button button-outline button-full" to="/login">Return to sign in <ArrowRight size={15} /></Link></div> : <form className="auth-form" onSubmit={handleSubmit}>
           {isRegister && <>
             <label>Username<input required autoComplete="username" name="username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Choose a username" /></label>
             <label>Full name<input required autoComplete="name" name="fullName" value={values.fullName} onChange={(event) => setValues({ ...values, fullName: event.target.value })} placeholder="e.g. Alex Learner" /></label>
@@ -111,8 +118,8 @@ export default function AuthPage({ mode }) {
           <button type="submit" className="button button-primary button-full" disabled={loading}>{loading ? 'Please wait…' : isRegister ? 'Create account' : isForgot ? 'Send reset instructions' : isReset ? 'Reset password' : 'Sign in'} <ArrowRight size={16} /></button>
           <p className="auth-privacy-note"><ShieldCheck size={14} /> Your password is sent securely to Django for verification.</p>
         </form>}
-        {!sent && !isForgot && !isReset && <p className="auth-switch">{isRegister ? 'Already have an account?' : 'New to JoduSkills?'} <Link to={isRegister ? '/login' : '/register'}>{isRegister ? 'Sign in' : 'Create an account'}</Link></p>}
-        {isForgot && !sent && <Link className="auth-switch-link" to="/register">New to JoduSkills? Create an account <ArrowRight size={14} /></Link>}
+        {!sent && !isForgot && !isReset && publicRegistrationEnabled && <p className="auth-switch">{isRegister ? 'Already have an account?' : 'New to JoduSkills?'} <Link to={isRegister ? '/login' : '/register'}>{isRegister ? 'Sign in' : 'Create an account'}</Link></p>}
+        {isForgot && !sent && publicRegistrationEnabled && <Link className="auth-switch-link" to="/register">New to JoduSkills? Create an account <ArrowRight size={14} /></Link>}
       </div></div>
     </div>
   )

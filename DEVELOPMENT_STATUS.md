@@ -1,27 +1,33 @@
 # JoduSkills Development Status
 
-## Current follow-up: Internship weekly curriculum loading
+## Current follow-up: Production readiness
 
-**Status: The application is live on Railway.** This checkout contains a local internship-curriculum loading fix that has not been committed, pushed, or deployed. The current status below supersedes archived Milestone 2E notes later in this file, which were written before the course was published.
+**Status: The internship curriculum fix is deployed and verified.** A separate public-registration guard is local only and has not been committed, pushed, or deployed. The current status below supersedes archived Milestone 2E notes later in this file, which were written before the course was published.
 
 ### Production deployment record
 
 - Added the Railway Docker deployment, production Django settings, Gunicorn startup, database-aware health check, same-origin React/Django routing, WhiteNoise static serving, private persistent-media configuration, and a release-only migration command. Production payment processing, paid internship enrollment, and certificate issuance default to disabled.
 - Added [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md) with private GitHub setup, Railway/MySQL configuration, reviewed course-content transfer, migration and superuser steps, domain/HTTPS checks, backup/restore, rollback, and future-release guidance.
 - The production Python course and internship program are published. The course has 3 modules, 9 topics, 99 lesson blocks, 27 examples, 135 interview questions, 27 exercises, 9 assessments, 90 MCQs, 360 options, and 3 mini projects. No local learner accounts, progress, attempts, or private media were transferred.
-- `python manage.py test` — **82 tests passed**. `python manage.py check` passed. `python manage.py makemigrations --check --dry-run` under local settings found no model changes. `validate_publication python-programming` passed.
+- `python manage.py test` — **84 tests passed** on the isolated local test database. `python manage.py check` passed. `python manage.py makemigrations --check --dry-run` found no model changes.
 - `python manage.py check --deploy` exited successfully with 46 advisory warnings: 44 existing drf-spectacular schema warnings and two HSTS subdomain/preload advisories that require a confirmed domain policy. A separate production-settings migration check could not verify MySQL connectivity using its dummy hostname; the local-settings migration consistency check passed.
 - `collectstatic` copied 191 files and post-processed 176. Django client checks returned 200 for the SPA, course route, logo, fonts, JavaScript, and CSS; media and an unknown API route returned 404.
 - `npm.cmd run lint` and `npm.cmd run build` passed. A clean `npm ci` and frontend checks passed in an isolated copy. The final same-origin production build used `/api/v1`; scanning its output found no `localhost:8000` or `127.0.0.1:8000` API references. The initial workspace `npm ci` encountered a Windows file lock, so the existing dependency tree was repaired without stopping the running process.
-- Browser verification confirmed the internship enrollment and certificate pages display Coming Soon and have no horizontal overflow at 320, 375, 768, 1024, or 1440px. The curriculum section remained in a loading state during that browser pass; a full browser learner journey is not verified by this deployment task.
-- Follow-up investigation confirmed the curriculum API returns four modules for the one-month plan and twelve for the three-month plan in production. The deployed page remains stuck because the curriculum request was gated on the disabled paid-enrollment flag. The local frontend now requests published curriculum independently of that flag and derives the selected plan from the URL, avoiding a duplicate program fetch that could leave plan switches loading. Local browser verification rendered both durations and switched between them; the enrollment notice remains Coming Soon. The internship backend suite passed 14 tests, frontend lint passed without warnings, and the production frontend build passed. No production data was changed; the frontend fix is not yet deployed, so the live page still shows the loading state.
-- Git is on `main` at `695cec6` (`Initial production release - JoduSkills V1.0`) and tracks `origin/main`. The internship curriculum fix remains uncommitted. The earlier first-commit secret-scan notes describe that initial release only; review current changes before committing or pushing.
+- Commit `7b894b3` fixed the curriculum request being gated by disabled paid enrollment and a plan-switch request race. A clean production browser load renders four weeks, switches to twelve weeks, and keeps enrollment Coming Soon. Homepage, health, course catalog, and internship APIs returned HTTP 200; anonymous requests to student enrollment, dashboard, topic content, interview, exercise, and assessment endpoints returned HTTP 401.
+- Production home, course catalog/detail, internship, and registration pages were checked at 320, 375, 768, 1024, and 1440 CSS pixels with no horizontal overflow. Privacy and terms pages render and disclose that launch/legal details remain unresolved. The production Admin login page is available, but Admin CRUD was not tested.
+- A production browser check found the registration form exposed despite unresolved legal/privacy details. A local default-off registration guard now closes both UI and API paths in production while keeping DEBUG/test registration available. The API regression test verifies HTTP 503 and no account creation; a local browser check confirms the Coming Soon notice and no account-creation button. This guard has not been deployed; avoid creating test accounts in production.
+- Local smoke checks verified student login, refresh-cookie session restoration, profile retrieval, logout, and refresh-token invalidation. A synthetic administrator also authenticated into `/admin/`; both smoke-test accounts were created only in local transactions and rolled back. No production authentication writes were attempted.
+- The production frontend build passed with `VITE_ENABLE_PUBLIC_REGISTRATION=false`. Dockerfile wiring was reviewed, but a full image build was not run because Docker CLI is unavailable in this workspace.
+- Git is on `main` at `7b894b3` and tracks `origin/main`. The earlier first-commit secret-scan notes describe that release only; review current changes before committing or pushing.
 - The site is live on Railway. Public registration must wait for the missing business identity, address, applicable privacy rules, retention/deletion process, hosting/data-location details, age policy, and legal review listed in the deployment guide.
+- Railway's pre-deploy migration command and production MySQL settings are configured, and the health endpoint is healthy; the applied production migration state, actual media-volume attachment, backup schedule, and restore readiness were not inspected in Railway. No production writes or database changes were made.
 
 ### Current verification and remaining steps
 
-- Review the local internship curriculum fix before committing or pushing. It has not been deployed.
-- Complete staging and production-like browser checks for registration/login, session restoration, course learning and assessments, topic locking, dashboard, private downloads, and disabled commercial endpoints before opening public registration.
+- Review the local public-registration guard before committing or pushing. It has not been deployed.
+- The full authenticated learner journey was not run against production. The backend suite covers registration/login, enrollment, assessment pass/fail and sequential unlocking, bookmarks, and student scoping, but staging browser verification is still needed for session restoration, tutorials, protected downloads, and end-to-end progress.
+- Verify Django Admin CRUD, production migrations, the Railway media volume, and database/media backup restoration in a secured staging environment. Do not write test records to production.
+- Keep live payments, paid internship enrollment, and official certificate issuance disabled.
 
 ## Previously completed product work
 

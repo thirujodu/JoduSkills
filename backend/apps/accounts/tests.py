@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from apps.accounts.models import StudentProfile
 
@@ -64,6 +64,21 @@ class AuthenticationApiTests(TestCase):
 
     def tearDown(self):
         cache.clear()
+
+    @override_settings(ENABLE_PUBLIC_REGISTRATION=False)
+    def test_registration_is_rejected_when_public_registration_is_disabled(self):
+        response = self.client.post("/api/v1/auth/register/", {
+            "username": "closed-registration",
+            "first_name": "Test",
+            "last_name": "Learner",
+            "email": "closed-registration@example.com",
+            "password": "Long-valid-password-123",
+            "confirm_password": "Long-valid-password-123",
+        }, content_type="application/json")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["code"], "registration_disabled")
+        self.assertFalse(get_user_model().objects.filter(username="closed-registration").exists())
 
     def test_auth_scoped_rate_is_applied_to_authentication_endpoints(self):
         responses = [self.client.get("/api/v1/auth/csrf/") for _ in range(11)]

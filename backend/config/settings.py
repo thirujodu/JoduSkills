@@ -12,6 +12,7 @@ env = environ.Env(
 env.read_env(BASE_DIR / ".env")
 
 DEBUG = env("DEBUG")
+ENABLE_PUBLIC_REGISTRATION = env.bool("ENABLE_PUBLIC_REGISTRATION", default=DEBUG)
 SECRET_KEY = env("SECRET_KEY", default="")
 if not SECRET_KEY:
     if not DEBUG:
