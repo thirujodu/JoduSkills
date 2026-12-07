@@ -1,0 +1,3 @@
+block_type,heading,body,programming_language,source_code,expected_output,display_order
+PARAGRAPH,Introduction,Begin with a clear explanation.,,, ,1
+CODE,Example,,Python,print("Hello"),Hello,2

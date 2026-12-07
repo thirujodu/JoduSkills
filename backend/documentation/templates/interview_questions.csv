@@ -1,0 +1,2 @@
+question,short_answer,detailed_answer,difficulty,question_type,programming_language,code_example,expected_output,explanation,tags,is_important,display_order
+What does print do?,It writes a value to output.,print sends a value to the standard output stream.,BEGINNER,CONCEPTUAL,Python,"print(""Hello"")",Hello,print writes text and then displays it.,["python","output"],true,1

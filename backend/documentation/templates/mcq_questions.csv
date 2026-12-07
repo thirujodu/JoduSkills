@@ -1,0 +1,2 @@
+question_text,difficulty,programming_language,code_snippet,explanation,marks,display_order,option_1,option_2,option_3,option_4,correct_option
+What does print display?,BEGINNER,Python,,It sends a value to standard output.,1,1,Text,Nothing,An error,A file,1
