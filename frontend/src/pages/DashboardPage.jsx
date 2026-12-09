@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowRight, Bell, BookMarked, BookOpen, ChevronRight, ClipboardCheck, LayoutDashboard, LogOut, Menu, Settings, X } from 'lucide-react'
-import { learningService } from '../services/api'
+import { ArrowRight, Bell, BookMarked, BookOpen, ChevronRight, ClipboardCheck, GraduationCap, LayoutDashboard, LogOut, Menu, Settings, X } from 'lucide-react'
+import { internshipService, learningService } from '../services/api'
 import useAuth from '../hooks/useAuth'
 
 export default function DashboardPage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const [internships, setInternships] = useState([])
+  const [internshipError, setInternshipError] = useState('')
   const { user, logout } = useAuth()
   const location = useLocation()
 
@@ -18,6 +20,16 @@ export default function DashboardPage() {
       .catch((requestError) => active && setError(requestError.message))
     return () => { active = false }
   }, [])
+
+  useEffect(() => {
+    if (user?.role !== 'STUDENT') return undefined
+    let active = true
+    internshipService.enrollments()
+      .then((enrollments) => Promise.all(enrollments.map((enrollment) => internshipService.enrollment(enrollment.id))))
+      .then((details) => active && setInternships(details))
+      .catch((requestError) => active && setInternshipError(requestError.message))
+    return () => { active = false }
+  }, [user?.role])
 
   useEffect(() => {
     if (data && location.hash === '#enrolled-courses') {
@@ -40,6 +52,7 @@ export default function DashboardPage() {
         <nav aria-label="Student dashboard">
           <Link className="dashboard-nav-item selected" to="/dashboard"><LayoutDashboard size={17} />Overview</Link>
           <Link className="dashboard-nav-item" to="/dashboard#enrolled-courses"><BookOpen size={17} />My courses</Link>
+          <Link className="dashboard-nav-item" to="/my-internship"><GraduationCap size={17} />My internship</Link>
           <Link className="dashboard-nav-item" to="/dashboard"><BookMarked size={17} />Saved tutorials</Link>
           <Link className="dashboard-nav-item" to="/dashboard"><ClipboardCheck size={17} />Quizzes & practice</Link>
           <Link className="dashboard-nav-item" to="/dashboard"><Settings size={17} />Account settings</Link>
@@ -81,6 +94,28 @@ export default function DashboardPage() {
                 )) : <p>No assessment attempts yet.</p>}
               </section>
             </div>
+            <section className="dashboard-panel internship-dashboard-panel">
+              <div className="panel-title"><div><span className="eyebrow">INTERNSHIPS</span><h2>Your internship activity</h2></div><Link className="text-link" to="/my-internship">Open dashboard <ArrowRight size={14} /></Link></div>
+              {internshipError ? <p role="status">{internshipError}</p> : internships.length ? internships.map((enrollment) => {
+                const feedback = [
+                  ...(enrollment.assignment_submissions || []),
+                  ...(enrollment.project_submissions || []),
+                ].flatMap((submission) => submission.evaluations || [])
+                const latestFeedback = feedback.sort(
+                  (left, right) => new Date(right.reviewed_at) - new Date(left.reviewed_at),
+                )[0]
+                return <article className="internship-dashboard-item" key={enrollment.id}>
+                  <div className="internship-dashboard-heading"><div><strong>{enrollment.program_title}</strong><small>{enrollment.plan_name} · {enrollment.status.replace(/_/g, ' ')}</small></div><span>{enrollment.progress?.percentage || 0}% complete</span></div>
+                  <div className="internship-dashboard-meta">
+                    <span>Payments: {enrollment.payments?.map((payment) => `${payment.currency} ${payment.amount} ${payment.status}`).join(' · ') || 'Not recorded'}</span>
+                    <span>{enrollment.starts_at ? `Ends ${new Date(enrollment.ends_at).toLocaleDateString()}` : 'Start date pending payment verification'}</span>
+                    <span>Certificate: {enrollment.certificate?.status || (enrollment.certificate_eligibility?.eligible ? 'Eligible' : 'Not yet eligible')}</span>
+                  </div>
+                  {latestFeedback && <p className="internship-feedback"><strong>Latest mentor feedback:</strong> {latestFeedback.feedback}</p>}
+                  <Link className="text-link" to="/my-internship">View assignments, payment history and certificate status <ArrowRight size={14} /></Link>
+                </article>
+              }) : <p>No internship enrollment yet. Your internship progress, feedback and payment history will appear here.</p>}
+            </section>
           </>}
         </div>
       </div>

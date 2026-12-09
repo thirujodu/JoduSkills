@@ -13,8 +13,10 @@ const InternshipsPage = lazy(() => import('./pages/InternshipsPage'))
 const MyInternshipPage = lazy(() => import('./pages/MyInternshipPage'))
 const MentorInternshipPage = lazy(() => import('./pages/MentorInternshipPage'))
 const DashboardPage = lazy(() => import('./pages/DashboardPage'))
+const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'))
 const AuthPage = lazy(() => import('./pages/AuthPage'))
 const ContentPage = lazy(() => import('./pages/ContentPage'))
+const CertificateVerificationPage = lazy(() => import('./pages/CertificateVerificationPage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 
 function App() {
@@ -39,6 +41,7 @@ function App() {
               <Route path="/my-internship" element={<ProtectedRoute><MyInternshipPage /></ProtectedRoute>} />
               <Route path="/mentor/internships" element={<ProtectedRoute><MentorInternshipPage /></ProtectedRoute>} />
               <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+              <Route path="/admin-dashboard" element={<ProtectedRoute><AdminDashboardPage /></ProtectedRoute>} />
               <Route path="/login" element={<AuthPage mode="login" />} />
               <Route path="/register" element={<AuthPage mode="register" />} />
               <Route path="/forgot-password" element={<AuthPage mode="forgot" />} />
@@ -46,6 +49,7 @@ function App() {
               <Route path="/projects" element={<ContentPage type="projects" />} />
               <Route path="/certificates" element={<ContentPage type="certificates" />} />
               <Route path="/certificate-verification" element={<ContentPage type="verification" />} />
+              <Route path="/certificate-verification/:token" element={<CertificateVerificationPage />} />
               <Route path="/about" element={<ContentPage type="about" />} />
               <Route path="/contact" element={<ContentPage type="contact" />} />
               <Route path="/faq" element={<ContentPage type="faq" />} />

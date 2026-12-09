@@ -305,6 +305,7 @@ class InternshipPayment(TimestampedModel):
         PENDING = "PENDING", "Pending"
         VERIFIED = "VERIFIED", "Verified"
         FAILED = "FAILED", "Failed"
+        CANCELLED = "CANCELLED", "Cancelled"
         REFUNDED = "REFUNDED", "Refunded"
 
     class Provider(models.TextChoices):
@@ -316,7 +317,7 @@ class InternshipPayment(TimestampedModel):
     currency = models.CharField(max_length=3, default="INR")
     provider = models.CharField(max_length=20, choices=Provider.choices, default=Provider.MANUAL)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
-    provider_order_id = models.CharField(max_length=160, blank=True)
+    provider_order_id = models.CharField(max_length=160, blank=True, db_index=True)
     provider_payment_id = models.CharField(max_length=160, blank=True, null=True, unique=True)
     verified_at = models.DateTimeField(blank=True, null=True)
     verified_by = models.ForeignKey(

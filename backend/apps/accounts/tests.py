@@ -1,9 +1,15 @@
 from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
+from django.core import mail
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.test import TestCase, override_settings
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.models import StudentProfile
 
@@ -144,6 +150,92 @@ class AuthenticationApiTests(TestCase):
             "confirm_password": "Long-valid-password-123",
         }, content_type="application/json")
         self.assertEqual(response.status_code, 400)
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class PasswordResetApiTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        mail.outbox.clear()
+        self.user = get_user_model().objects.create_user(
+            username="reset-user",
+            email="reset-user@example.com",
+            password="Original-valid-password-123",
+        )
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_reset_request_uses_generic_response_and_sends_one_time_link(self):
+        known = self.client.post(
+            "/api/v1/auth/password-reset/",
+            {"email": self.user.email},
+            content_type="application/json",
+        )
+        unknown = self.client.post(
+            "/api/v1/auth/password-reset/",
+            {"email": "missing@example.com"},
+            content_type="application/json",
+        )
+
+        self.assertEqual(known.status_code, 200)
+        self.assertEqual(known.json(), unknown.json())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("/reset-password?uid=", mail.outbox[0].body)
+        self.assertIn("&token=", mail.outbox[0].body)
+
+    def test_reset_confirm_changes_password_and_blacklists_refresh_tokens(self):
+        refresh = RefreshToken.for_user(self.user)
+        payload = {
+            "uid": urlsafe_base64_encode(force_bytes(self.user.pk)),
+            "token": default_token_generator.make_token(self.user),
+            "new_password": "New-valid-password-456",
+            "confirm_password": "New-valid-password-456",
+        }
+
+        response = self.client.post(
+            "/api/v1/auth/password-reset/confirm/",
+            payload,
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(payload["new_password"]))
+        outstanding = OutstandingToken.objects.get(token=str(refresh))
+        self.assertTrue(BlacklistedToken.objects.filter(token=outstanding).exists())
+        replay = self.client.post(
+            "/api/v1/auth/password-reset/confirm/",
+            payload,
+            content_type="application/json",
+        )
+        self.assertEqual(replay.status_code, 400)
+
+    def test_invalid_reset_token_cannot_change_password(self):
+        payload = {
+            "uid": urlsafe_base64_encode(force_bytes(self.user.pk)),
+            "token": "invalid-token",
+            "new_password": "New-valid-password-456",
+            "confirm_password": "New-valid-password-456",
+        }
+
+        response = self.client.post(
+            "/api/v1/auth/password-reset/confirm/",
+            payload,
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Original-valid-password-123"))
+
+
+class AuthenticationApiSessionTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
 
     def test_refresh_rotates_only_the_httponly_cookie(self):
         registration = self.client.post("/api/v1/auth/register/", {

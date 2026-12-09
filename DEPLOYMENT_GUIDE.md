@@ -7,6 +7,7 @@ This guide documents the existing Railway deployment and safe future releases. T
 - Railway is configured to build the root `Dockerfile`. The image builds the React app, collects Django and React static files, and runs Gunicorn.
 - Railway runs `python manage.py migrate --noinput` as a pre-deploy release command. Migrations do not run on normal container restarts. Review and back up before every release that changes database schema.
 - The production settings require a secret key, explicit HTTPS origins, and MySQL service credentials. Payment processing, paid internship enrollment, and certificate issuance default to disabled.
+- Local test-only Razorpay and certificate features are being developed on `feature/complete-internship-management`; they are not deployed. The production database and curriculum were not changed. Keep all payment, enrollment, certificate, and Razorpay test-mode flags false in Railway.
 - Local Python course and internship curricula are reproducible from the reviewed source commands; no database dump, student, attempt, enrollment, or development account is part of this deployment process.
 - GitHub `main` tracks `origin/main` at `7b894b3` (`Fix internship curriculum loading and plan switching`), which is deployed. The current local registration guard is not deployed. Actual Railway volume attachment, database backup schedule, and restore readiness require verification in the Railway console.
 - Before enabling public registration, supply and review the business/privacy details listed in [Public launch information still needed](#public-launch-information-still-needed).
@@ -78,11 +79,30 @@ Set these variables on the **application** service. Use Railway's private servic
 | `MYSQLPORT` | Railway private MySQL port variable |
 | `DB_CONN_MAX_AGE` | `60` |
 | `MEDIA_ROOT` | `/app/backend/media` |
+| `MEDIA_VOLUME_MOUNT_PATH` | `/app/backend/media` (match the Railway volume mount and `MEDIA_ROOT`) |
 | `LOG_LEVEL` | `INFO` |
+| `EMAIL_BACKEND` | `django.core.mail.backends.smtp.EmailBackend` |
+| `EMAIL_HOST` | SMTP provider hostname |
+| `EMAIL_PORT` | Secure SMTP port, commonly `587` for STARTTLS |
+| `EMAIL_HOST_USER` | SMTP username from the provider |
+| `EMAIL_HOST_PASSWORD` | SMTP credential stored only as a Railway secret |
+| `EMAIL_USE_TLS` | `True` for STARTTLS; set `False` when using SSL |
+| `EMAIL_USE_SSL` | `False` for STARTTLS; enable only for an SSL SMTP port |
+| `EMAIL_TIMEOUT` | `10` seconds |
+| `DEFAULT_FROM_EMAIL` | Verified sender address for the domain |
+| `PASSWORD_RESET_TIMEOUT` | `3600` seconds |
+| `DATABASE_BACKUP_LAST_SUCCESS_AT` | ISO-8601 timezone-aware time of the latest verified backup |
+| `DATABASE_BACKUP_MAX_AGE_DAYS` | `30` |
+| `DATABASE_RESTORE_LAST_TESTED_AT` | ISO-8601 timezone-aware time of the latest successful staging restore test |
+| `DATABASE_RESTORE_TEST_MAX_AGE_DAYS` | `180` |
 | `ENABLE_PUBLIC_REGISTRATION` | `False` until all public-launch legal/privacy requirements are confirmed |
 | `ENABLE_LIVE_PAYMENTS` | `False` |
 | `ENABLE_PAID_INTERNSHIP_ENROLLMENT` | `False` |
 | `ENABLE_CERTIFICATE_ISSUANCE` | `False` |
+| `RAZORPAY_TEST_MODE` | `False` |
+| `RAZORPAY_TEST_KEY_ID` | Empty; do not configure on production |
+| `RAZORPAY_TEST_KEY_SECRET` | Empty; do not configure on production |
+| `RAZORPAY_TEST_WEBHOOK_SECRET` | Empty; do not configure on production |
 
 The backend reads `ENABLE_PUBLIC_REGISTRATION` at runtime and defaults it to `False` in production. Set it explicitly to `False` on Railway. The frontend flag, `VITE_ENABLE_PUBLIC_REGISTRATION=false`, is compiled into the image by the root `Dockerfile`; it is not a Railway runtime variable. Keep both flags false until public-launch requirements are approved.
 
@@ -96,10 +116,32 @@ Set `PUBLIC_APP_URL`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, and `CORS_ALLOWED
 
 The safe template is [backend/.env.production.example](backend/.env.production.example). Never copy production credentials into that file.
 
+SMTP delivery will not work until a real provider hostname, account, secret, and verified sender are configured. Store the SMTP password only in Railway's secret variables. Password-reset emails use one-time links that expire after `PASSWORD_RESET_TIMEOUT`; payment confirmation, enrollment activation, completion, and certificate-availability notices are sent only after the corresponding database transaction commits.
+
+### Local test-only payment/certificate configuration
+
+The current implementation is restricted to Django `DEBUG=True`, Razorpay test credentials, and mocked provider responses in automated tests. Never enable it in Railway or use live credentials. For an isolated local checkout test only, set these in ignored local environment files; never commit them:
+
+```text
+DEBUG=True
+ENABLE_LIVE_PAYMENTS=False
+ENABLE_PAID_INTERNSHIP_ENROLLMENT=True
+ENABLE_CERTIFICATE_ISSUANCE=True
+RAZORPAY_TEST_MODE=True
+RAZORPAY_TEST_KEY_ID=<Razorpay test key id>
+RAZORPAY_TEST_KEY_SECRET=<Razorpay test key secret>
+RAZORPAY_TEST_WEBHOOK_SECRET=<Razorpay test webhook secret>
+VITE_ENABLE_PAID_INTERNSHIP_ENROLLMENT=true
+```
+
+Use only Razorpay **test-mode** credentials. Configure the provider's test webhook to call `/api/v1/internships/payments/webhook/razorpay/` for `payment.captured` and `payment.failed`; keep its signing secret only in the local environment. A test payment activates only after the backend validates the signature and fetches a captured provider record matching the stored order, INR amount, and enrollment snapshot. Automated tests mock provider calls and do not contact Razorpay. Certificate issuance additionally requires all completion criteria, including actual elapsed duration; use time-shifted isolated tests for certificate coverage, not production data.
+
+Do not set the local test flags or test secrets on Railway. The current backend is not configured for live Razorpay keys or production webhook activation. A separate live-payment security review and explicit release approval are required before production payment or certificate flags could be considered.
+
 ## 5. Deploy and apply reviewed migrations
 
 1. Confirm the MySQL service is healthy and the application can resolve it over Railway private networking.
-2. Review migration files and the deployment diff. Take a database backup before the first release and before every schema-changing release.
+2. Review migration files and the deployment diff. The local feature branch adds `internships.0002_alter_internshippayment_provider_order_id_and_more`, `payments.0001_initial`, and `certificates.0001_initial`; none has been deployed. Take a database backup before any approved release that applies them.
 3. Deploy the protected `main` branch. Railway builds the Docker image and runs the configured `preDeployCommand` (`python manage.py migrate --noinput`) once for that release. A failed migration must stop the release; do not work around it by disabling checks.
 4. Confirm the release logs show the migration step completed before the new web process becomes healthy.
 5. The startup command runs Gunicorn only. It does not migrate, seed, reset, or delete database records on restart.
@@ -146,7 +188,7 @@ If the approved internship program is also ready for public display, run its val
 python manage.py seed_internships --publish
 ```
 
-Paid internship enrollment remains unavailable even if the program listing is published. Do not turn on the enrollment, payment, or certificate flags until their secure implementations receive explicit approval. Never run the legacy seed command to revise edited content.
+Paid internship enrollment remains unavailable even if the program listing is published. Do not turn on the enrollment, payment, or certificate flags on production. Local test-mode implementations exist on an uncommitted feature branch only; live-mode configuration and production release approval remain outstanding. Never run the legacy seed command to revise edited content.
 
 The authored Python curriculum, exact legacy baselines, and internship plans are maintained in source, but this deployment has not been rehearsed against a new staging database. First run the sequence in staging and compare its validation counts and browser-visible curriculum with the approved content before production.
 
@@ -173,13 +215,16 @@ The SPA fallback serves browser routes but excludes API, admin, health, media, a
 
 ## 9. Production verification checklist
 
-Run these read-only configuration commands in the deployed service shell:
+Run these configuration checks in the deployed service shell:
 
 ```sh
 python manage.py check
 python manage.py check --deploy
 python manage.py makemigrations --check --dry-run
+python manage.py check_production_readiness
 ```
+
+The readiness command fails closed unless registration and commercial flags remain disabled, security settings and SMTP are configured, migrations are current, `MEDIA_ROOT` is the actual mounted writable volume, and recent backup plus restore-test timestamps are recorded. Set `MEDIA_VOLUME_MOUNT_PATH` to the exact Railway volume mount. The command performs database reads and briefly creates/deletes a temporary file under the media mount to check writability; it does not create backups, inspect their contents, or perform a restore. Backup and restore timestamps are operator-supplied evidence, not proof that Railway backups exist or are recoverable. Record them only after the corresponding external operation has actually succeeded. Railway storage attachment and backup/restore state have not been independently verified for this release.
 
 Then verify in a staging environment before opening public registration:
 
@@ -188,7 +233,7 @@ Then verify in a staging environment before opening public registration:
 - Published catalog, Python lesson content, interviews, MCQ evaluation, answer-key exclusion, sequential topic locking, dashboard, and progress persistence work.
 - Authenticated student records remain isolated; a student cannot access another student's progress or protected internship downloads.
 - A valid authenticated `POST /api/v1/internships/enrollments/` returns `503` with `feature_disabled` while the production flag is false and creates no enrollment/payment row.
-- No payment checkout or certificate-issuance endpoint is enabled. Certificate preview and verification pages say Coming Soon; the preview is not an issued credential.
+- Production checkout, paid enrollment, certificate issuance, and Razorpay test mode remain disabled. The public verification route reveals only certificate status and non-sensitive certificate/program metadata; the preview is not an issued credential.
 - `/media/` does not expose a stored file. Protected downloads return no file to anonymous or unauthorized users.
 - Test the website at 320, 375, 768, 1024, and 1440 CSS pixels, including course detail, lesson, assessment, dashboard, and registration pages.
 
@@ -206,7 +251,7 @@ Only the platform name **JoduSkills**, founder name **Jodu Thirupathaiah**, supp
 - The legal review of the Terms, privacy notice, and refund terms. No governing-law, liability, or refund claims have been invented in the interim pages.
 - That `hello@joduskills.com` is monitored and suitable for support and privacy requests.
 
-The deployed privacy and terms pages explicitly identify unresolved details. Keep live payments, paid internship enrollment, and official certificate issuance disabled until separately approved and implemented.
+The deployed privacy and terms pages explicitly identify unresolved details. Keep live payments, paid internship enrollment, and official certificate issuance disabled. Test-mode integration exists only on the uncommitted local feature branch; do not set test credentials or feature flags on production.
 
 ## 11. Backups, restoration, monitoring, and rollback
 

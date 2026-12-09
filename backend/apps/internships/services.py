@@ -101,6 +101,7 @@ def create_pending_enrollment(student, program, plan):
 def verify_payment_and_activate(payment, provider_payment_id, verified_by=None):
     payment = InternshipPayment.objects.select_for_update().select_related(
         "enrollment",
+        "enrollment__student",
         "enrollment__program",
         "enrollment__plan",
     ).get(pk=payment.pk)
@@ -121,7 +122,29 @@ def verify_payment_and_activate(payment, provider_payment_id, verified_by=None):
     payment.verified_at = now
     payment.verified_by = verified_by
     payment.save(update_fields=["status", "provider_payment_id", "verified_at", "verified_by", "updated_at"])
-    return activate_verified_enrollment(payment.enrollment, payment)
+    enrollment = activate_verified_enrollment(payment.enrollment, payment)
+    from apps.core.notifications import send_user_notification
+
+    transaction.on_commit(lambda: send_user_notification(
+        enrollment.student,
+        "Internship payment confirmed",
+        (
+            f"Your payment of {payment.currency} {payment.amount} for "
+            f"{enrollment.program.title} was verified successfully."
+        ),
+        "payment_confirmed",
+    ))
+    transaction.on_commit(lambda: send_user_notification(
+        enrollment.student,
+        "Your internship is now active",
+        (
+            f"Your enrollment in {enrollment.program.title} is active. "
+            f"Your internship begins {enrollment.starts_at:%Y-%m-%d} and ends "
+            f"{enrollment.ends_at:%Y-%m-%d}."
+        ),
+        "internship_enrollment",
+    ))
+    return enrollment
 
 
 def activate_verified_enrollment(enrollment, payment):
@@ -226,6 +249,13 @@ def latest_project_submission(enrollment, project):
     ).order_by("-attempt_number", "-id").first()
 
 
+def has_approved_mentor_evaluation(submission, mentor_id):
+    return submission.evaluations.filter(
+        mentor_id=mentor_id,
+        decision=MentorEvaluation.Decision.APPROVED,
+    ).exists()
+
+
 def internship_progress(enrollment):
     assignments = InternshipAssignment.objects.filter(
         module__program=enrollment.program,
@@ -293,6 +323,11 @@ def completion_eligibility(enrollment):
         submission = latest_assignment_submission(enrollment, assignment)
         if not submission or submission.status != AssignmentSubmission.Status.APPROVED:
             reasons.append(f"Required assignment not approved: {assignment.title}.")
+        elif enrollment.assigned_mentor_id and not has_approved_mentor_evaluation(
+            submission,
+            enrollment.assigned_mentor.user_id,
+        ):
+            reasons.append(f"Required assignment lacks an approved mentor evaluation: {assignment.title}.")
 
     projects = InternshipProject.objects.filter(
         program=enrollment.program,
@@ -304,12 +339,21 @@ def completion_eligibility(enrollment):
         submission = latest_project_submission(enrollment, project)
         if not submission or submission.status != ProjectSubmission.Status.APPROVED:
             reasons.append(f"Required project not approved: {project.title}.")
+        elif enrollment.assigned_mentor_id and not has_approved_mentor_evaluation(
+            submission,
+            enrollment.assigned_mentor.user_id,
+        ):
+            reasons.append(f"Required project lacks an approved mentor evaluation: {project.title}.")
     return {"eligible": not reasons, "reasons": reasons, "checked_at": now}
 
 
 @transaction.atomic
 def recommend_completion(enrollment, mentor, final_feedback):
-    enrollment = InternshipEnrollment.objects.select_for_update().select_related("assigned_mentor__user").get(pk=enrollment.pk)
+    enrollment = InternshipEnrollment.objects.select_for_update().select_related(
+        "assigned_mentor__user",
+        "student",
+        "program",
+    ).get(pk=enrollment.pk)
     if not enrollment.assigned_mentor_id or enrollment.assigned_mentor.user_id != mentor.id:
         raise ValidationError("Only the assigned mentor can recommend completion.")
     result = completion_eligibility(enrollment)
@@ -328,7 +372,17 @@ def recommend_completion(enrollment, mentor, final_feedback):
         raise ValidationError("A final completion recommendation already exists.")
     enrollment.status = InternshipEnrollment.Status.COMPLETED
     enrollment.save(update_fields=["status", "active_student_program_key", "updated_at"])
-    return completion
+    from apps.certificates.services import issue_certificate
+    from apps.core.notifications import send_user_notification
+
+    transaction.on_commit(lambda: send_user_notification(
+        enrollment.student,
+        "Internship completed",
+        f"Your mentor has approved completion of {enrollment.program.title}.",
+        "internship_completion",
+    ))
+
+    return completion, issue_certificate(enrollment)
 
 
 @transaction.atomic

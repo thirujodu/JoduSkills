@@ -13,6 +13,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.certificates.services import certificate_eligibility, verification_url
+from apps.payments.services import payment_checkout_enabled
+
 from .models import (
     AssignmentSubmission,
     InternshipAssignment,
@@ -146,7 +149,7 @@ class InternshipEnrollmentCreateView(APIView):
     permission_classes = [IsStudent]
 
     def post(self, request):
-        if not settings.ENABLE_PAID_INTERNSHIP_ENROLLMENT:
+        if not settings.DEBUG or not settings.ENABLE_PAID_INTERNSHIP_ENROLLMENT:
             return Response(
                 {
                     "detail": "Paid internship enrollment is coming soon.",
@@ -244,6 +247,8 @@ class StudentInternshipDetailView(APIView):
             enrollment=enrollment,
         ).prefetch_related("evaluations__mentor")
         completion_record = getattr(enrollment, "completion", None)
+        certificate = getattr(enrollment, "certificate", None)
+        certificate_requirements = certificate_eligibility(enrollment)
         if enrollment.status == InternshipEnrollment.Status.ACTIVE:
             completion = completion_eligibility(enrollment)
         elif enrollment.status == InternshipEnrollment.Status.COMPLETED and completion_record:
@@ -259,6 +264,11 @@ class StudentInternshipDetailView(APIView):
             "program_description": enrollment.program.description,
             "plan_description": enrollment.plan.description,
             "payment": InternshipPaymentSerializer(payment).data if payment else None,
+            "payment_checkout_enabled": payment_checkout_enabled(),
+            "payments": InternshipPaymentSerializer(
+                enrollment.payments.order_by("created_at", "id"),
+                many=True,
+            ).data,
             "mentor": (
                 enrollment.assigned_mentor.user.get_full_name()
                 or enrollment.assigned_mentor.user.username
@@ -281,6 +291,14 @@ class StudentInternshipDetailView(APIView):
                 "feedback": completion_record.final_feedback,
                 "approved_at": completion_record.mentor_approved_at,
             } if completion_record else None,
+            "certificate_eligibility": certificate_requirements,
+            "certificate": {
+                "id": certificate.id,
+                "certificate_number": certificate.certificate_number,
+                "status": "revoked" if certificate.revoked_at else "issued",
+                "issued_at": certificate.issued_at,
+                "verification_url": verification_url(certificate),
+            } if certificate else None,
         })
 
 
@@ -486,11 +504,12 @@ class MentorCompletionRecommendationView(APIView):
         if not isinstance(feedback, str) or not feedback.strip():
             return Response({"final_feedback": ["Final feedback is required."]}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            completion = recommend_completion(enrollment, request.user, feedback)
+            completion, certificate = recommend_completion(enrollment, request.user, feedback)
         except DjangoValidationError as error:
             return Response({"detail": validation_detail(error)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({
             "enrollment_id": completion.enrollment_id,
             "mentor_approved_at": completion.mentor_approved_at,
-            "official_certificate_issued": False,
+            "official_certificate_issued": certificate is not None,
+            "certificate_number": certificate.certificate_number if certificate else None,
         }, status=status.HTTP_201_CREATED)

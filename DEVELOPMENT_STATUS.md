@@ -1,5 +1,31 @@
 # JoduSkills Development Status
 
+## Current local feature: internship management, payments, certificates and account operations
+
+**Status: Implemented locally on `feature/complete-internship-management`.** Changes remain uncommitted, unpushed, and undeployed; production remains on its previously deployed release.
+
+### Account recovery, notifications and dashboards
+
+- Added throttled forgot-password and reset-confirmation APIs using Django's one-time password-reset tokens, generic account-enumeration-safe responses, configured token expiry, password validation, and refresh-token blacklisting after a successful reset. The React recovery pages now request and consume reset links.
+- Added SMTP configuration through environment variables. Payment confirmation, paid enrollment activation, internship completion, and certificate availability emails are scheduled after database commit; delivery errors are logged without logging recipient addresses or rolling back financial/completion state.
+- Expanded the student dashboard with internship progress, payment attempts, dates, certificate eligibility/status, and latest mentor feedback. Added a mobile-responsive Admin overview with aggregate-only student, enrollment, payment, and certificate metrics, while detailed record management remains in permission-controlled Django Admin.
+- Added `python manage.py check_production_readiness` to check production security flags, HTTPS origins, SMTP configuration, database/migration state, persistent media-volume mounting/writability, and operator-recorded backup/restore evidence. It does not create database backups or perform restores; media verification briefly creates and deletes a temporary file.
+- No migration was needed for this batch. The existing payment/webhook and certificate migrations on the feature branch remain unreviewed for production release.
+- Final validation: `python manage.py test` — **112 tests passed**; `python manage.py check` — passed; `python manage.py makemigrations --check --dry-run` — no changes; `npm.cmd run lint` — passed without warnings; `npm.cmd run build` — passed. New tests cover reset-link privacy/replay protection, refresh-token invalidation, notification idempotency, Admin permission scoping, and readiness checks.
+- SMTP delivery, production volume attachment, actual Railway backup/restore evidence, and visual/browser verification of the newly added dashboard pages were not exercised. No production settings/data were modified. No commit, push, merge, or deployment was made.
+- Required production configuration is listed in [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md). Keep registration, live payments, paid enrollment, and certificate issuance disabled.
+
+- Kept the existing Django-managed INR 299/799 plan prices and enrollment price snapshots authoritative. Added Razorpay test-order creation, checkout response data, server signature verification, provider-side captured/failed status checks, server-side amount/order/currency matching, cancellation handling, and deduplicated signed `payment.captured` / `payment.failed` webhooks. Test checkout requires `DEBUG`, `RAZORPAY_TEST_MODE`, `ENABLE_PAID_INTERNSHIP_ENROLLMENT`, all test credentials, and `ENABLE_LIVE_PAYMENTS=False`.
+- Added React test checkout, payment-attempt history, verified activation refresh, and failure/cancel states. The frontend flag remains false in the production Docker build. Client-submitted prices and payment outcomes are never trusted.
+- Added eligibility-gated certificate snapshots and branded PDF generation using the existing JoduSkills logo, brand colors, certificate number, period, issue date, signature placeholder, and QR verification URL. Issuance and student downloads are hard-gated to DEBUG plus `ENABLE_CERTIFICATE_ISSUANCE`; eligibility rechecks verified payment, elapsed duration, required approved assignments/projects, assigned-mentor evaluations, and the final assigned-mentor recommendation.
+- Added minimal public valid/invalid/revoked verification, owner-only non-revoked PDF downloads, and Django Admin revocation. Public verification does not expose a student's name, email, or revocation reason.
+- Added migrations: internship payment status/order indexing, webhook event records, and certificate records. Required production migration review and backup have not been performed.
+- Added isolated provider-mocked regression tests for invalid payment/webhook signatures, mismatched amounts, captured/failed payments, duplicate/replayed webhooks, cancellation/retry, eligibility gates, PDF generation, privacy, unauthorized downloads, and revocation.
+- The initial payment/certificate batch passed 103 tests; the consolidated account/operations batch subsequently passed the full 112-test suite. Both use Django's isolated test database; no production database, production curriculum, or learner data was changed.
+- Browser check: the production-built verification route rendered a mocked valid-certificate response at 390px mobile width. Real Razorpay checkout, authenticated student checkout, Admin browser revocation, and live webhook delivery were not exercised; no provider credentials were used.
+- Production flags remain `ENABLE_LIVE_PAYMENTS=False`, `ENABLE_PAID_INTERNSHIP_ENROLLMENT=False`, `ENABLE_CERTIFICATE_ISSUANCE=False`, and `RAZORPAY_TEST_MODE=False`. No commit, push, merge, or deployment was made.
+- To test locally only, configure the test Razorpay credentials and flags described in [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md); never set those flags or test secrets on the production service.
+
 ## Current follow-up: Production readiness
 
 **Status: The internship curriculum fix is deployed and verified.** A separate public-registration guard is local only and has not been committed, pushed, or deployed. The current status below supersedes archived Milestone 2E notes later in this file, which were written before the course was published.
@@ -18,7 +44,7 @@
 - A production browser check found the registration form exposed despite unresolved legal/privacy details. A local default-off registration guard now closes both UI and API paths in production while keeping DEBUG/test registration available. The API regression test verifies HTTP 503 and no account creation; a local browser check confirms the Coming Soon notice and no account-creation button. This guard has not been deployed; avoid creating test accounts in production.
 - Local smoke checks verified student login, refresh-cookie session restoration, profile retrieval, logout, and refresh-token invalidation. A synthetic administrator also authenticated into `/admin/`; both smoke-test accounts were created only in local transactions and rolled back. No production authentication writes were attempted.
 - The production frontend build passed with `VITE_ENABLE_PUBLIC_REGISTRATION=false`. Dockerfile wiring was reviewed, but a full image build was not run because Docker CLI is unavailable in this workspace.
-- Git is on `main` at `7b894b3` and tracks `origin/main`. The earlier first-commit secret-scan notes describe that release only; review current changes before committing or pushing.
+- Production remains deployed from `main` at `7b894b3`; local work is on `feature/complete-internship-management`. The earlier first-commit secret-scan notes describe that release only; review current changes before any future commit or push.
 - The site is live on Railway. Public registration must wait for the missing business identity, address, applicable privacy rules, retention/deletion process, hosting/data-location details, age policy, and legal review listed in the deployment guide.
 - Railway's pre-deploy migration command and production MySQL settings are configured, and the health endpoint is healthy; the applied production migration state, actual media-volume attachment, backup schedule, and restore readiness were not inspected in Railway. No production writes or database changes were made.
 
