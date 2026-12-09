@@ -42,6 +42,20 @@ if (
 ):
     raise ImproperlyConfigured("PUBLIC_APP_URL must be an HTTPS origin without a path.")
 
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND",
+    default="django.core.mail.backends.smtp.EmailBackend",
+)
+EMAIL_HOST = env("EMAIL_HOST", default="")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=10)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="JoduSkills <no-reply@joduskills.com>")
+PASSWORD_RESET_TIMEOUT = env.int("PASSWORD_RESET_TIMEOUT", default=3600)
+
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=[public_url.hostname])
 if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS or any(is_loopback_host(host) for host in ALLOWED_HOSTS):
     raise ImproperlyConfigured("Set explicit production ALLOWED_HOSTS; wildcards are not allowed.")
@@ -101,6 +115,14 @@ DATABASES = {
 }
 
 MEDIA_ROOT = Path(env("MEDIA_ROOT", default=str(BASE_DIR / "media")))
+MEDIA_VOLUME_MOUNT_PATH = env("MEDIA_VOLUME_MOUNT_PATH", default="")
+DATABASE_BACKUP_LAST_SUCCESS_AT = env("DATABASE_BACKUP_LAST_SUCCESS_AT", default="")
+DATABASE_RESTORE_LAST_TESTED_AT = env("DATABASE_RESTORE_LAST_TESTED_AT", default="")
+DATABASE_BACKUP_MAX_AGE_DAYS = env.int("DATABASE_BACKUP_MAX_AGE_DAYS", default=30)
+DATABASE_RESTORE_TEST_MAX_AGE_DAYS = env.int(
+    "DATABASE_RESTORE_TEST_MAX_AGE_DAYS",
+    default=180,
+)
 if not MEDIA_ROOT.is_absolute():
     raise ImproperlyConfigured("MEDIA_ROOT must be an absolute path on persistent storage.")
 MEDIA_URL = "/media/"
@@ -152,6 +174,10 @@ ENABLE_PAID_INTERNSHIP_ENROLLMENT = env.bool(
     default=False,
 )
 ENABLE_CERTIFICATE_ISSUANCE = env.bool("ENABLE_CERTIFICATE_ISSUANCE", default=False)
+RAZORPAY_TEST_MODE = env.bool("RAZORPAY_TEST_MODE", default=False)
+RAZORPAY_TEST_KEY_ID = env("RAZORPAY_TEST_KEY_ID", default="")
+RAZORPAY_TEST_KEY_SECRET = env("RAZORPAY_TEST_KEY_SECRET", default="")
+RAZORPAY_TEST_WEBHOOK_SECRET = env("RAZORPAY_TEST_WEBHOOK_SECRET", default="")
 ENABLE_PUBLIC_REGISTRATION = env.bool("ENABLE_PUBLIC_REGISTRATION", default=False)
 REQUIRE_EXPLICIT_SEED_OWNER = True
 

@@ -119,19 +119,17 @@ class InternshipPaymentAdmin(ReadOnlyRecordAdmin):
 
 
 @admin.register(AssignmentSubmission)
-class AssignmentSubmissionAdmin(admin.ModelAdmin):
+class AssignmentSubmissionAdmin(ReadOnlyRecordAdmin):
     list_display = ("assignment", "enrollment", "attempt_number", "status", "submitted_at")
     list_filter = ("status", "assignment__module__program")
     search_fields = ("assignment__title", "enrollment__student__username")
-    readonly_fields = ("status", "attempt_number", "submitted_at", "updated_at")
 
 
 @admin.register(ProjectSubmission)
-class ProjectSubmissionAdmin(admin.ModelAdmin):
+class ProjectSubmissionAdmin(ReadOnlyRecordAdmin):
     list_display = ("project", "enrollment", "attempt_number", "status", "submitted_at")
     list_filter = ("status", "project__program")
     search_fields = ("project__title", "enrollment__student__username")
-    readonly_fields = ("status", "attempt_number", "submitted_at", "updated_at")
 
 
 @admin.register(MentorEvaluation)

@@ -167,7 +167,17 @@ class MentorEvaluationCreateSerializer(serializers.Serializer):
 class InternshipPaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = InternshipPayment
-        fields = ("id", "amount", "currency", "status", "created_at", "verified_at")
+        fields = (
+            "id",
+            "amount",
+            "currency",
+            "provider",
+            "provider_order_id",
+            "provider_payment_id",
+            "status",
+            "created_at",
+            "verified_at",
+        )
 
 
 class MentorEvaluationSerializer(serializers.ModelSerializer):

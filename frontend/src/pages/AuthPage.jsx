@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, Mail, ShieldCheck, UserRound } from 'lucide-react'
 import useAuth from '../hooks/useAuth'
+import { authService } from '../services/api'
 
 const publicRegistrationEnabled = import.meta.env.VITE_ENABLE_PUBLIC_REGISTRATION === 'true'
   || (import.meta.env.DEV && import.meta.env.VITE_ENABLE_PUBLIC_REGISTRATION !== 'false')
@@ -35,6 +36,9 @@ export default function AuthPage({ mode }) {
   const { login, register } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  const [searchParams] = useSearchParams()
+  const resetUid = searchParams.get('uid') || ''
+  const resetToken = searchParams.get('token') || ''
   const isRegister = mode === 'register'
   const isForgot = mode === 'forgot'
   const isReset = mode === 'reset'
@@ -51,14 +55,22 @@ export default function AuthPage({ mode }) {
       setPasswordError('Your passwords do not match. Please check and try again.')
       return
     }
-    if (isForgot || isReset) {
-      setSent(true)
-      setMessage('Password reset email delivery is not configured yet. No reset was sent.')
-      return
-    }
     setLoading(true)
     try {
-      if (isRegister) {
+      if (isForgot) {
+        const result = await authService.requestPasswordReset(values.email)
+        setMessage(result.detail)
+        setSent(true)
+      } else if (isReset) {
+        const result = await authService.confirmPasswordReset({
+          uid: resetUid,
+          token: resetToken,
+          new_password: password,
+          confirm_password: confirm,
+        })
+        setMessage(result.detail)
+        setSent(true)
+      } else if (isRegister) {
         const parts = values.fullName.trim().split(/\s+/)
         await register({
           username: username.trim(),
@@ -100,7 +112,9 @@ export default function AuthPage({ mode }) {
         <span className="eyebrow">{isRegister ? 'JOIN JODUSKILLS' : isForgot || isReset ? 'ACCOUNT RECOVERY' : 'YOUR LEARNER SPACE'}</span>
         <h1>{title}</h1><p className="auth-subtitle">{subtitle}</p>
         {registrationDisabled ? <div className="auth-success" role="status"><div><ShieldCheck size={22} /></div><h2>Public registration is not available yet</h2><p>We’ll open new accounts after the remaining privacy and launch requirements are confirmed.</p><Link className="button button-outline button-full" to="/login">Sign in to an existing account <ArrowRight size={15} /></Link></div>
-          : sent ? <div className="auth-success" role="status"><div><Mail size={22} /></div><h2>Check your inbox</h2><p>{message}</p><Link className="button button-outline button-full" to="/login">Return to sign in <ArrowRight size={15} /></Link></div> : <form className="auth-form" onSubmit={handleSubmit}>
+          : sent ? <div className="auth-success" role="status"><div><Mail size={22} /></div><h2>{isForgot ? 'Check your inbox' : 'Password updated'}</h2><p>{message}</p><Link className="button button-outline button-full" to="/login">Return to sign in <ArrowRight size={15} /></Link></div>
+            : isReset && (!resetUid || !resetToken) ? <div className="auth-success" role="alert"><div><ShieldCheck size={22} /></div><h2>Reset link is incomplete</h2><p>Request a new password reset link to continue.</p><Link className="button button-outline button-full" to="/forgot-password">Request a new link <ArrowRight size={15} /></Link></div>
+              : <form className="auth-form" onSubmit={handleSubmit}>
           {isRegister && <>
             <label>Username<input required autoComplete="username" name="username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Choose a username" /></label>
             <label>Full name<input required autoComplete="name" name="fullName" value={values.fullName} onChange={(event) => setValues({ ...values, fullName: event.target.value })} placeholder="e.g. Alex Learner" /></label>
@@ -109,7 +123,7 @@ export default function AuthPage({ mode }) {
             <label>Graduation year<input required type="number" inputMode="numeric" min="1990" max="2040" name="year" value={values.year} onChange={(event) => setValues({ ...values, year: event.target.value })} placeholder="e.g. 2026" /></label>
           </>}
           {mode === 'login' && <label>Username<input required autoComplete="username" name="username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Your username" /></label>}
-          {(isForgot || isReset) && <label>Email address<input required type="email" autoComplete="email" name="email" placeholder="you@example.com" /></label>}
+          {isForgot && <label>Email address<input required type="email" autoComplete="email" name="email" value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} placeholder="you@example.com" /></label>}
           {(mode === 'login' || isRegister || isReset) && <PasswordField label="Password" value={password} onChange={setPassword} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />}
           {(isRegister || isReset) && <PasswordField label="Confirm password" value={confirm} onChange={setConfirm} autoComplete="new-password" />}
           {passwordError && <p className="field-error" role="alert">{passwordError}</p>}

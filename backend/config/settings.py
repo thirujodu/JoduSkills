@@ -155,6 +155,25 @@ ENABLE_PAID_INTERNSHIP_ENROLLMENT = env.bool(
     default=False,
 )
 ENABLE_CERTIFICATE_ISSUANCE = env.bool("ENABLE_CERTIFICATE_ISSUANCE", default=False)
+RAZORPAY_TEST_MODE = env.bool("RAZORPAY_TEST_MODE", default=False)
+RAZORPAY_TEST_KEY_ID = env("RAZORPAY_TEST_KEY_ID", default="")
+RAZORPAY_TEST_KEY_SECRET = env("RAZORPAY_TEST_KEY_SECRET", default="")
+RAZORPAY_TEST_WEBHOOK_SECRET = env("RAZORPAY_TEST_WEBHOOK_SECRET", default="")
+PUBLIC_APP_URL = env("PUBLIC_APP_URL", default="http://127.0.0.1:5173")
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND",
+    default="django.core.mail.backends.console.EmailBackend" if DEBUG
+    else "django.core.mail.backends.smtp.EmailBackend",
+)
+EMAIL_HOST = env("EMAIL_HOST", default="")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=10)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="JoduSkills <no-reply@joduskills.com>")
+PASSWORD_RESET_TIMEOUT = env.int("PASSWORD_RESET_TIMEOUT", default=3600)
 REQUIRE_EXPLICIT_SEED_OWNER = False
 
 SPECTACULAR_SETTINGS = {

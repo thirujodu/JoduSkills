@@ -2,10 +2,12 @@ from datetime import timedelta
 from decimal import Decimal
 from tempfile import TemporaryDirectory
 
+from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -156,7 +158,7 @@ class InternshipWorkflowTests(TestCase):
         enrollment.refresh_from_db()
         return active
 
-    @override_settings(ENABLE_PAID_INTERNSHIP_ENROLLMENT=True)
+    @override_settings(DEBUG=True, ENABLE_PAID_INTERNSHIP_ENROLLMENT=True)
     def test_incomplete_course_blocks_enrollment(self):
         student = User.objects.create_user(
             username="incomplete-student",
@@ -173,7 +175,7 @@ class InternshipWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(InternshipEnrollment.objects.filter(student=student).exists())
 
-    @override_settings(ENABLE_PAID_INTERNSHIP_ENROLLMENT=True)
+    @override_settings(DEBUG=True, ENABLE_PAID_INTERNSHIP_ENROLLMENT=True)
     def test_existing_pending_enrollment_blocks_duplicate_creation(self):
         create_pending_enrollment(self.student, self.program, self.plan)
         self.client.force_authenticate(self.student)
@@ -306,6 +308,141 @@ class InternshipWorkflowTests(TestCase):
         self.assertEqual(duplicate.status_code, 400)
         self.assertEqual(AssignmentSubmission.objects.filter(enrollment=enrollment).count(), 1)
 
+    def test_end_to_end_enrollment_resubmission_project_review_and_history(self):
+        self.client.force_authenticate(self.student)
+        with override_settings(DEBUG=True, ENABLE_PAID_INTERNSHIP_ENROLLMENT=True):
+            enrolled = self.client.post(
+                "/api/v1/internships/enrollments/",
+                {"program_slug": self.program.slug, "plan_slug": self.plan.slug},
+                format="json",
+            )
+        self.assertEqual(enrolled.status_code, 201)
+        enrollment = InternshipEnrollment.objects.get(pk=enrolled.data["id"])
+        payment = enrollment.payments.get()
+        self.activate(enrollment, payment)
+        enrollment.assigned_mentor = self.mentor_profile
+        enrollment.save(update_fields=["assigned_mentor", "updated_at"])
+
+        assignment_url = (
+            f"/api/v1/internships/me/enrollments/{enrollment.id}"
+            f"/assignments/{self.assignment.id}/submissions/"
+        )
+        first_attempt = self.client.post(
+            assignment_url,
+            {"response_text": "Initial implementation"},
+            format="json",
+        )
+        self.assertEqual(first_attempt.status_code, 201)
+        self.client.force_authenticate(self.mentor)
+        rejected = self.client.post(
+            f"/api/v1/internships/mentor/assignments/{first_attempt.data['id']}/evaluate/",
+            {
+                "score": "65",
+                "feedback": "Add tests for invalid amounts.",
+                "decision": "RESUBMISSION_REQUIRED",
+            },
+            format="json",
+        )
+        self.assertEqual(rejected.status_code, 201)
+
+        self.client.force_authenticate(self.student)
+        second_attempt = self.client.post(
+            assignment_url,
+            {"response_text": "Revised implementation with invalid-input tests"},
+            format="json",
+        )
+        self.assertEqual(second_attempt.status_code, 201)
+        self.assertEqual(second_attempt.data["attempt_number"], 2)
+        self.client.force_authenticate(self.mentor)
+        approved = self.client.post(
+            f"/api/v1/internships/mentor/assignments/{second_attempt.data['id']}/evaluate/",
+            {
+                "score": "95",
+                "feedback": "The revision meets the requirements.",
+                "decision": "APPROVED",
+            },
+            format="json",
+        )
+        self.assertEqual(approved.status_code, 201)
+
+        self.client.force_authenticate(self.student)
+        project_url = (
+            f"/api/v1/internships/me/enrollments/{enrollment.id}"
+            f"/projects/{self.project.id}/submissions/"
+        )
+        project_submission = self.client.post(
+            project_url,
+            {
+                "response_text": "Documented task tracker repository",
+                "submission_url": "https://github.com/example/task-tracker",
+            },
+            format="json",
+        )
+        self.assertEqual(project_submission.status_code, 201)
+        self.assertEqual(project_submission.data["submission_url"], "https://github.com/example/task-tracker")
+
+        self.client.force_authenticate(self.mentor)
+        project_approval = self.client.post(
+            f"/api/v1/internships/mentor/projects/{project_submission.data['id']}/evaluate/",
+            {
+                "score": "90",
+                "feedback": "The project is complete and documented.",
+                "decision": "APPROVED",
+            },
+            format="json",
+        )
+        self.assertEqual(project_approval.status_code, 201)
+
+        enrollment.ends_at = timezone.now() - timedelta(days=1)
+        enrollment.save(update_fields=["ends_at", "updated_at"])
+        self.client.force_authenticate(self.student)
+        detail = self.client.get(f"/api/v1/internships/me/enrollments/{enrollment.id}/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.data["payment_status"], InternshipPayment.Status.VERIFIED)
+        self.assertEqual(detail.data["progress"]["percentage"], 100)
+        self.assertTrue(detail.data["completion_eligibility"]["eligible"])
+        self.assertEqual(len(detail.data["assignment_submissions"]), 2)
+
+        self.client.force_authenticate(self.mentor)
+        completion = self.client.post(
+            f"/api/v1/internships/mentor/enrollments/{enrollment.id}/completion/",
+            {"final_feedback": "The student completed the required internship work."},
+            format="json",
+        )
+        self.assertEqual(completion.status_code, 201)
+        self.assertFalse(completion.data["official_certificate_issued"])
+
+        self.client.force_authenticate(self.student)
+        history = self.client.get(f"/api/v1/internships/me/enrollments/{enrollment.id}/")
+        self.assertEqual(history.data["status"], InternshipEnrollment.Status.COMPLETED)
+        self.assertEqual(len(history.data["assignment_submissions"]), 2)
+        self.assertEqual(len(history.data["project_submissions"]), 1)
+
+    def test_rejects_submission_upload_with_unsupported_file_extensions(self):
+        enrollment, _ = create_pending_enrollment(self.student, self.program, self.plan)
+        self.activate(enrollment)
+        self.client.force_authenticate(self.student)
+        response = self.client.post(
+            f"/api/v1/internships/me/enrollments/{enrollment.id}"
+            f"/assignments/{self.assignment.id}/submissions/",
+            {"attachment": SimpleUploadedFile("payload.exe", b"untrusted content")},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(AssignmentSubmission.objects.filter(enrollment=enrollment).exists())
+
+    def test_admin_submission_records_are_read_only(self):
+        request = RequestFactory().get("/")
+        for model in (AssignmentSubmission, ProjectSubmission):
+            model_admin = admin.site._registry[model]
+            readonly_fields = set(model_admin.get_readonly_fields(request))
+            self.assertEqual(
+                readonly_fields,
+                {field.name for field in model._meta.fields},
+            )
+            self.assertFalse(model_admin.has_add_permission(request))
+            self.assertFalse(model_admin.has_delete_permission(request))
+
     def test_submission_file_is_downloadable_only_by_its_student_or_assigned_mentor(self):
         enrollment, _ = create_pending_enrollment(self.student, self.program, self.plan)
         self.activate(enrollment)
@@ -400,7 +537,38 @@ class InternshipWorkflowTests(TestCase):
         self.assertTrue(any("assignment" in reason.lower() for reason in result["reasons"]))
         self.assertTrue(any("project" in reason.lower() for reason in result["reasons"]))
 
+    def test_completion_requires_approved_mentor_evaluations(self):
+        enrollment, _ = create_pending_enrollment(self.student, self.program, self.plan)
+        self.activate(enrollment)
+        enrollment.assigned_mentor = self.mentor_profile
+        enrollment.ends_at = timezone.now() - timedelta(days=1)
+        enrollment.save(update_fields=["assigned_mentor", "ends_at", "updated_at"])
+        assignment_submission = AssignmentSubmission.objects.create(
+            enrollment=enrollment,
+            assignment=self.assignment,
+            attempt_number=1,
+            response_text="Reviewed assignment work",
+            status=AssignmentSubmission.Status.APPROVED,
+        )
+        project_submission = ProjectSubmission.objects.create(
+            enrollment=enrollment,
+            project=self.project,
+            attempt_number=1,
+            response_text="Reviewed project work",
+            status=ProjectSubmission.Status.APPROVED,
+        )
+
+        result = completion_eligibility(enrollment)
+
+        self.assertFalse(result["eligible"])
+        self.assertTrue(any("assignment lacks" in reason for reason in result["reasons"]))
+        self.assertTrue(any("project lacks" in reason for reason in result["reasons"]))
+        self.assertFalse(assignment_submission.evaluations.exists())
+        self.assertFalse(project_submission.evaluations.exists())
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_mentor_can_recommend_completion_after_all_server_checks_pass(self):
+        mail.outbox.clear()
         enrollment, _ = create_pending_enrollment(self.student, self.program, self.plan)
         self.activate(enrollment)
         enrollment.assigned_mentor = self.mentor_profile
@@ -433,15 +601,17 @@ class InternshipWorkflowTests(TestCase):
             "APPROVED",
         )
         self.client.force_authenticate(self.mentor)
-        response = self.client.post(
-            f"/api/v1/internships/mentor/enrollments/{enrollment.id}/completion/",
-            {"final_feedback": "The student completed the practical work successfully."},
-            format="json",
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                f"/api/v1/internships/mentor/enrollments/{enrollment.id}/completion/",
+                {"final_feedback": "The student completed the practical work successfully."},
+                format="json",
+            )
         self.assertEqual(response.status_code, 201)
         enrollment.refresh_from_db()
         self.assertEqual(enrollment.status, InternshipEnrollment.Status.COMPLETED)
         self.assertFalse(response.data["official_certificate_issued"])
+        self.assertIn("Internship completed", [message.subject for message in mail.outbox])
 
 
 class InternshipSeedTests(TestCase):

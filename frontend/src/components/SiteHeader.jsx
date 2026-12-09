@@ -24,6 +24,10 @@ const mentorNavItems = [
   { label: 'Mentor dashboard', to: '/mentor/internships' },
 ]
 
+const adminNavItems = [
+  { label: 'Admin dashboard', to: '/admin-dashboard' },
+]
+
 export default function SiteHeader() {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -31,8 +35,9 @@ export default function SiteHeader() {
   const { theme, toggleTheme } = useTheme()
   const { user, loading, logout } = useAuth()
   const isMentor = user?.role === 'MENTOR'
-  const homePath = isMentor ? '/mentor/internships' : user ? '/dashboard' : '/'
-  const visibleNavItems = loading ? [] : user ? isMentor ? mentorNavItems : studentNavItems : navItems
+  const isAdmin = user?.role === 'ADMIN' || user?.role === 'CONTENT_MANAGER'
+  const homePath = isMentor ? '/mentor/internships' : isAdmin ? '/admin-dashboard' : user ? '/dashboard' : '/'
+  const visibleNavItems = loading ? [] : user ? isMentor ? mentorNavItems : isAdmin ? adminNavItems : studentNavItems : navItems
 
   function search(event) {
     event.preventDefault()
@@ -47,7 +52,7 @@ export default function SiteHeader() {
           <img src="/brand-assets/logo.webp.png" alt="" className="brand-symbol" />
           <img src="/brand-assets/brand-name.webp.png" alt="JoduSkills — Online Internships for Future Innovators" className="brand-wordmark" />
         </Link>
-        <nav className={`primary-nav ${open ? 'nav-open' : ''}`} aria-label={user ? isMentor ? 'Mentor navigation' : 'Student navigation' : 'Main navigation'}>
+        <nav className={`primary-nav ${open ? 'nav-open' : ''}`} aria-label={user ? isMentor ? 'Mentor navigation' : isAdmin ? 'Admin navigation' : 'Student navigation' : 'Main navigation'}>
           {visibleNavItems.map((item) => <Link key={item.to} to={item.to} onClick={() => setOpen(false)}>{item.label}</Link>)}
           {!loading && <div className="mobile-auth">{user ? <><span>{user.username || 'Student'}</span><button type="button" onClick={logout}>Log out</button></> : <><Link to="/login">Log in</Link><Link to="/register">Create account</Link></>}</div>}
         </nav>
@@ -64,7 +69,7 @@ export default function SiteHeader() {
           {open ? <X size={21} /> : <Menu size={21} />}
         </button>}
       </div>
-      <div className="header-subline"><BookOpen size={13} />{user ? isMentor ? 'Your mentor workspace' : 'Your student learning space' : 'Practical learning, built for your next step'}</div>
+      <div className="header-subline"><BookOpen size={13} />{user ? isMentor ? 'Your mentor workspace' : isAdmin ? 'Your administration workspace' : 'Your student learning space' : 'Practical learning, built for your next step'}</div>
     </header>
   )
 }

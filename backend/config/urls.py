@@ -25,6 +25,8 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 
+from apps.core.views import AdminDashboardView
+
 logger = logging.getLogger(__name__)
 
 
@@ -58,12 +60,15 @@ admin.site.index_title = "JoduSkills Content Management"
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/health/", HealthView.as_view(), name="health-check"),
+    path("api/v1/admin/dashboard/", AdminDashboardView.as_view(), name="admin-dashboard"),
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/", include("apps.courses.urls")),
     path("api/v1/", include("apps.learning.urls")),
     path("api/v1/", include("apps.assessments.urls")),
     path("api/v1/", include("apps.projects.urls")),
     path("api/v1/", include("apps.internships.urls")),
+    path("api/v1/", include("apps.payments.urls")),
+    path("api/v1/", include("apps.certificates.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     re_path(

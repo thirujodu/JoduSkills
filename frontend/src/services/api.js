@@ -111,6 +111,18 @@ export const authService = {
   profile: () => apiRequest('/auth/profile/'),
   updateProfile: (profile) => apiRequest('/auth/profile/', { method: 'PATCH', body: JSON.stringify(profile) }),
   changePassword: (passwords) => apiRequest('/auth/change-password/', { method: 'POST', body: JSON.stringify(passwords) }),
+  requestPasswordReset: (email) => apiRequest('/auth/password-reset/', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  }),
+  confirmPasswordReset: (payload) => apiRequest('/auth/password-reset/confirm/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }),
+}
+
+export const adminService = {
+  dashboard: () => apiRequest('/admin/dashboard/'),
 }
 
 export const courseService = {
@@ -169,6 +181,24 @@ export const internshipService = {
   }),
   enrollments: () => apiRequest('/internships/me/enrollments/'),
   enrollment: (id) => apiRequest(`/internships/me/enrollments/${id}/`),
+  createPaymentOrder: (id) => apiRequest(`/internships/me/enrollments/${id}/payment-order/`, {
+    method: 'POST',
+    body: '{}',
+  }),
+  verifyPayment: (payment) => apiRequest('/internships/payments/verify/', {
+    method: 'POST',
+    body: JSON.stringify(payment),
+  }),
+  failPayment: (payment) => apiRequest('/internships/payments/failure/', {
+    method: 'POST',
+    body: JSON.stringify(payment),
+  }),
+  cancelPayment: (paymentId) => apiRequest('/internships/payments/cancel/', {
+    method: 'POST',
+    body: JSON.stringify({ payment_id: paymentId }),
+  }),
+  verifyCertificate: (token) => apiRequest(`/certificates/verify/${encodeURIComponent(token)}/`),
+  downloadCertificate: (id) => apiDownload(`/certificates/me/${id}/download/`),
   submitAssignment: (enrollmentId, assignmentId, formData) => apiRequest(
     `/internships/me/enrollments/${enrollmentId}/assignments/${assignmentId}/submissions/`,
     { method: 'POST', body: formData },
