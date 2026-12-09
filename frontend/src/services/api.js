@@ -4,6 +4,15 @@ let accessToken = null
 let refreshPromise = null
 let csrfToken = null
 
+async function fetchApi(url, options) {
+  try {
+    return await fetch(url, options)
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error
+    throw new Error('Unable to reach the server. Please check your connection and try again.')
+  }
+}
+
 export function setAccessToken(token) {
   accessToken = token
 }
@@ -14,7 +23,7 @@ export function clearAccessToken() {
 
 async function getCsrfToken() {
   if (csrfToken) return csrfToken
-  const response = await fetch(`${API_BASE_URL}/auth/csrf/`, { credentials: 'include' })
+  const response = await fetchApi(`${API_BASE_URL}/auth/csrf/`, { credentials: 'include' })
   if (!response.ok) throw new Error('Unable to verify this session. Please try again.')
   const data = await response.json()
   if (!data.csrfToken) throw new Error('Unable to verify this session. Please try again.')
@@ -53,7 +62,7 @@ export async function apiRequest(path, options = {}) {
       headers.set('X-CSRFToken', await getCsrfToken())
     }
     if (token) headers.set('Authorization', `Bearer ${token}`)
-    return fetch(`${API_BASE_URL}${path}`, { ...options, headers, credentials: 'include' })
+    return fetchApi(`${API_BASE_URL}${path}`, { ...options, headers, credentials: 'include' })
   }
 
   let response = await send(accessToken)
@@ -76,7 +85,7 @@ export async function apiRequest(path, options = {}) {
 }
 
 export async function apiDownload(path) {
-  const send = (token) => fetch(`${API_BASE_URL}${path}`, {
+  const send = (token) => fetchApi(`${API_BASE_URL}${path}`, {
     credentials: 'include',
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })

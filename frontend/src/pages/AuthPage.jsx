@@ -25,7 +25,8 @@ function PasswordField({ label, value, onChange, autoComplete }) {
 }
 
 export default function AuthPage({ mode }) {
-  const [message, setMessage] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
+  const [errorMessage, setErrorMessage] = useState('')
   const [passwordError, setPasswordError] = useState('')
   const [sent, setSent] = useState(false)
   const [password, setPassword] = useState('')
@@ -49,8 +50,9 @@ export default function AuthPage({ mode }) {
 
   async function handleSubmit(event) {
     event.preventDefault()
+    setSuccessMessage('')
+    setErrorMessage('')
     setPasswordError('')
-    setMessage('')
     if ((isRegister || isReset) && password !== confirm) {
       setPasswordError('Your passwords do not match. Please check and try again.')
       return
@@ -59,7 +61,7 @@ export default function AuthPage({ mode }) {
     try {
       if (isForgot) {
         const result = await authService.requestPasswordReset(values.email)
-        setMessage(result.detail)
+        setSuccessMessage(result.detail)
         setSent(true)
       } else if (isReset) {
         const result = await authService.confirmPasswordReset({
@@ -68,7 +70,7 @@ export default function AuthPage({ mode }) {
           new_password: password,
           confirm_password: confirm,
         })
-        setMessage(result.detail)
+        setSuccessMessage(result.detail)
         setSent(true)
       } else if (isRegister) {
         const parts = values.fullName.trim().split(/\s+/)
@@ -90,10 +92,12 @@ export default function AuthPage({ mode }) {
       }
     } catch (requestError) {
       const data = requestError.data
-      if (data && typeof data === 'object') {
-        const first = Object.values(data).flat()[0]
-        setMessage(typeof first === 'string' ? first : requestError.message)
-      } else setMessage(requestError.message)
+      const firstDetail = data && typeof data === 'object'
+        ? Object.values(data)
+          .flatMap((value) => Array.isArray(value) ? value : [value])
+          .find((value) => typeof value === 'string' && value.trim())
+        : null
+      setErrorMessage(firstDetail || requestError.message || 'Something went wrong. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -112,7 +116,7 @@ export default function AuthPage({ mode }) {
         <span className="eyebrow">{isRegister ? 'JOIN JODUSKILLS' : isForgot || isReset ? 'ACCOUNT RECOVERY' : 'YOUR LEARNER SPACE'}</span>
         <h1>{title}</h1><p className="auth-subtitle">{subtitle}</p>
         {registrationDisabled ? <div className="auth-success" role="status"><div><ShieldCheck size={22} /></div><h2>Public registration is not available yet</h2><p>We’ll open new accounts after the remaining privacy and launch requirements are confirmed.</p><Link className="button button-outline button-full" to="/login">Sign in to an existing account <ArrowRight size={15} /></Link></div>
-          : sent ? <div className="auth-success" role="status"><div><Mail size={22} /></div><h2>{isForgot ? 'Check your inbox' : 'Password updated'}</h2><p>{message}</p><Link className="button button-outline button-full" to="/login">Return to sign in <ArrowRight size={15} /></Link></div>
+          : sent ? <div className="auth-success" role="status"><div><Mail size={22} /></div><h2>{isForgot ? 'Request received' : 'Password updated'}</h2><p>{successMessage}</p><Link className="button button-outline button-full" to="/login">Return to sign in <ArrowRight size={15} /></Link></div>
             : isReset && (!resetUid || !resetToken) ? <div className="auth-success" role="alert"><div><ShieldCheck size={22} /></div><h2>Reset link is incomplete</h2><p>Request a new password reset link to continue.</p><Link className="button button-outline button-full" to="/forgot-password">Request a new link <ArrowRight size={15} /></Link></div>
               : <form className="auth-form" onSubmit={handleSubmit}>
           {isRegister && <>
@@ -128,7 +132,7 @@ export default function AuthPage({ mode }) {
           {(isRegister || isReset) && <PasswordField label="Confirm password" value={confirm} onChange={setConfirm} autoComplete="new-password" />}
           {passwordError && <p className="field-error" role="alert">{passwordError}</p>}
           {mode === 'login' && <div className="auth-form-links"><label className="checkbox-label"><input type="checkbox" /> Remember me</label><Link to="/forgot-password">Forgot password?</Link></div>}
-          {message && <p className="form-note" role="status">{message}</p>}
+          {errorMessage && <p className="form-note" role="alert">{errorMessage}</p>}
           <button type="submit" className="button button-primary button-full" disabled={loading}>{loading ? 'Please wait…' : isRegister ? 'Create account' : isForgot ? 'Send reset instructions' : isReset ? 'Reset password' : 'Sign in'} <ArrowRight size={16} /></button>
           <p className="auth-privacy-note"><ShieldCheck size={14} /> Your password is sent securely to Django for verification.</p>
         </form>}

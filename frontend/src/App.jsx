@@ -1,5 +1,5 @@
 import { lazy, useCallback, useState } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import SiteLayout from './layouts/SiteLayout'
 import ProtectedRoute from './components/ProtectedRoute'
 import SplashScreen from './components/SplashScreen'
@@ -18,6 +18,11 @@ const AuthPage = lazy(() => import('./pages/AuthPage'))
 const ContentPage = lazy(() => import('./pages/ContentPage'))
 const CertificateVerificationPage = lazy(() => import('./pages/CertificateVerificationPage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
+
+function AuthRoute({ mode }) {
+  const location = useLocation()
+  return <AuthPage key={location.key} mode={mode} />
+}
 
 function App() {
   const { loading: authLoading } = useAuth()
@@ -42,10 +47,10 @@ function App() {
               <Route path="/mentor/internships" element={<ProtectedRoute><MentorInternshipPage /></ProtectedRoute>} />
               <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
               <Route path="/admin-dashboard" element={<ProtectedRoute><AdminDashboardPage /></ProtectedRoute>} />
-              <Route path="/login" element={<AuthPage mode="login" />} />
-              <Route path="/register" element={<AuthPage mode="register" />} />
-              <Route path="/forgot-password" element={<AuthPage mode="forgot" />} />
-              <Route path="/reset-password" element={<AuthPage mode="reset" />} />
+              <Route path="/login" element={<AuthRoute mode="login" />} />
+              <Route path="/register" element={<AuthRoute mode="register" />} />
+              <Route path="/forgot-password" element={<AuthRoute mode="forgot" />} />
+              <Route path="/reset-password" element={<AuthRoute mode="reset" />} />
               <Route path="/projects" element={<ContentPage type="projects" />} />
               <Route path="/certificates" element={<ContentPage type="certificates" />} />
               <Route path="/certificate-verification" element={<ContentPage type="verification" />} />

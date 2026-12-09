@@ -1,3 +1,9 @@
+import json
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
@@ -229,6 +235,115 @@ class PasswordResetApiTests(TestCase):
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("Original-valid-password-123"))
 
+    @override_settings(PASSWORD_RESET_TIMEOUT=-1)
+    def test_expired_reset_token_cannot_change_password(self):
+        payload = {
+            "uid": urlsafe_base64_encode(force_bytes(self.user.pk)),
+            "token": default_token_generator.make_token(self.user),
+            "new_password": "New-valid-password-456",
+            "confirm_password": "New-valid-password-456",
+        }
+
+        response = self.client.post(
+            "/api/v1/auth/password-reset/confirm/",
+            payload,
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Original-valid-password-123"))
+
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend",
+    DEFAULT_FROM_EMAIL="JoduSkills <no-reply@joduskills.com>",
+    PUBLIC_APP_URL="http://127.0.0.1:5173/",
+)
+class PasswordResetConsoleEmailTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user(
+            username="console-reset-user",
+            email="console-reset@example.com",
+            password="Original-valid-password-123",
+        )
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_console_email_contains_a_valid_local_reset_url_and_generic_response(self):
+        output = StringIO()
+        with redirect_stdout(output):
+            known = self.client.post(
+                "/api/v1/auth/password-reset/",
+                {"email": self.user.email},
+                content_type="application/json",
+            )
+        unknown = self.client.post(
+            "/api/v1/auth/password-reset/",
+            {"email": "missing-console@example.com"},
+            content_type="application/json",
+        )
+
+        self.assertEqual(known.status_code, 200)
+        self.assertEqual(known.json(), unknown.json())
+        self.assertEqual(
+            known.json()["detail"],
+            "If an account exists for that email, your password reset request has been received.",
+        )
+        urls = [
+            line.strip()
+            for line in output.getvalue().splitlines()
+            if line.strip().startswith("http://127.0.0.1:5173/")
+        ]
+        self.assertEqual(len(urls), 1)
+        reset_url = urlsplit(urls[0])
+        self.assertEqual(reset_url.path, "/reset-password")
+        query = parse_qs(reset_url.query)
+        self.assertEqual(
+            query["uid"],
+            [urlsafe_base64_encode(force_bytes(self.user.pk))],
+        )
+        self.assertTrue(default_token_generator.check_token(self.user, query["token"][0]))
+
+
+@override_settings(
+    EMAIL_BACKEND="apps.core.email_backends.ResendEmailBackend",
+    RESEND_API_KEY="test-resend-key",
+    DEFAULT_FROM_EMAIL="JoduSkills <no-reply@joduskills.com>",
+    PUBLIC_APP_URL="https://joduskills.com",
+)
+class PasswordResetResendTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user(
+            username="resend-reset-user",
+            email="resend-reset@example.com",
+            password="Original-valid-password-123",
+        )
+
+    def tearDown(self):
+        cache.clear()
+
+    @patch("apps.core.email_backends.urlopen")
+    def test_password_reset_sends_through_resend_without_network(self, urlopen):
+        response_context = urlopen.return_value.__enter__.return_value
+        response_context.read.return_value = b'{"id":"mocked-message-id"}'
+
+        response = self.client.post(
+            "/api/v1/auth/password-reset/",
+            {"email": self.user.email},
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        urlopen.assert_called_once()
+        request = urlopen.call_args.args[0]
+        payload = json.loads(request.data)
+        self.assertEqual(payload["to"], [self.user.email])
+        self.assertIn("https://joduskills.com/reset-password?uid=", payload["text"])
+        self.assertIn("&token=", payload["text"])
+
 
 class AuthenticationApiSessionTests(TestCase):
     def setUp(self):
@@ -274,6 +389,46 @@ class AuthenticationApiSessionTests(TestCase):
             HTTP_X_CSRFTOKEN=csrf.json()["csrfToken"],
         )
         self.assertEqual(response.status_code, 204)
+
+    def test_refresh_for_deleted_user_returns_unauthorized_and_clears_cookie(self):
+        from rest_framework.test import APIClient
+
+        user = get_user_model().objects.create_user(
+            username="deleted-refresh-user",
+            email="deleted-refresh@example.com",
+            password="Original-valid-password-123",
+        )
+        refresh = RefreshToken.for_user(user)
+        user.delete()
+
+        client = APIClient(enforce_csrf_checks=True)
+        csrf = client.get("/api/v1/auth/csrf/")
+        client.cookies["joduskills_refresh"] = str(refresh)
+        response = client.post(
+            "/api/v1/auth/refresh/",
+            {},
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf.json()["csrfToken"],
+        )
+
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.cookies["joduskills_refresh"]["max-age"], 0)
+
+    def test_invalid_refresh_cookie_returns_unauthorized_and_is_cleared(self):
+        from rest_framework.test import APIClient
+
+        client = APIClient(enforce_csrf_checks=True)
+        csrf = client.get("/api/v1/auth/csrf/")
+        client.cookies["joduskills_refresh"] = "not-a-valid-token"
+        response = client.post(
+            "/api/v1/auth/refresh/",
+            {},
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf.json()["csrfToken"],
+        )
+
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.cookies["joduskills_refresh"]["max-age"], 0)
 
     def test_refresh_requires_csrf_token_and_logout_uses_cookie(self):
         from rest_framework.test import APIClient

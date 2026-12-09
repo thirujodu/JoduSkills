@@ -16,7 +16,7 @@ from rest_framework import serializers
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
-from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
@@ -112,7 +112,12 @@ class RefreshView(AuthScopedThrottleMixin, APIView):
             response.delete_cookie("joduskills_refresh")
             return response
         serializer = TokenRefreshSerializer(data={"refresh": refresh_token})
-        serializer.is_valid(raise_exception=True)
+        try:
+            serializer.is_valid(raise_exception=True)
+        except (InvalidToken, TokenError, User.DoesNotExist):
+            response = Response(status=status.HTTP_401_UNAUTHORIZED)
+            response.delete_cookie("joduskills_refresh")
+            return response
         data = serializer.validated_data.copy()
         rotated_refresh = data.pop("refresh", None)
         response = Response(data)
@@ -221,7 +226,7 @@ class PasswordResetRequestView(AuthScopedThrottleMixin, APIView):
                 "password_reset",
             )
         return Response({
-            "detail": "If an account exists for that email, password reset instructions have been sent.",
+            "detail": "If an account exists for that email, your password reset request has been received.",
         })
 
 

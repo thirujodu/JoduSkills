@@ -11,6 +11,8 @@ from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from apps.core.email_backends import is_test_sender, resend_sender_is_verified
+
 
 class Command(BaseCommand):
     help = "Check production security, migration, storage, email and backup evidence."
@@ -48,17 +50,38 @@ class Command(BaseCommand):
             and getattr(settings, "SECURE_CONTENT_TYPE_NOSNIFF", False)
             and getattr(settings, "X_FRAME_OPTIONS", "") == "DENY",
         ))
-        checks.append((
-            "SMTP environment configured",
-            settings.EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend"
-            and bool(settings.EMAIL_HOST)
-            and settings.EMAIL_PORT > 0
-            and bool(settings.EMAIL_HOST_USER)
-            and bool(settings.EMAIL_HOST_PASSWORD)
-            and bool(settings.DEFAULT_FROM_EMAIL)
-            and (settings.EMAIL_USE_TLS or settings.EMAIL_USE_SSL)
-            and settings.EMAIL_USE_TLS != settings.EMAIL_USE_SSL,
-        ))
+        if settings.EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend":
+            checks.append((
+                "SMTP environment configured",
+                bool(settings.EMAIL_HOST)
+                and settings.EMAIL_PORT > 0
+                and bool(settings.EMAIL_HOST_USER)
+                and bool(settings.EMAIL_HOST_PASSWORD)
+                and bool(settings.DEFAULT_FROM_EMAIL)
+                and (settings.EMAIL_USE_TLS or settings.EMAIL_USE_SSL)
+                and settings.EMAIL_USE_TLS != settings.EMAIL_USE_SSL,
+            ))
+            checks.append((
+                "Production sender is not test-only",
+                not is_test_sender(settings.DEFAULT_FROM_EMAIL),
+            ))
+        elif settings.EMAIL_BACKEND == "apps.core.email_backends.ResendEmailBackend":
+            checks.append(("Resend API key configured", bool(settings.RESEND_API_KEY)))
+            checks.append((
+                "Resend sender is not test-only",
+                not is_test_sender(settings.DEFAULT_FROM_EMAIL),
+            ))
+            checks.append((
+                "Resend sender domain verified",
+                not is_test_sender(settings.DEFAULT_FROM_EMAIL)
+                and resend_sender_is_verified(
+                    settings.RESEND_API_KEY,
+                    settings.DEFAULT_FROM_EMAIL,
+                    settings.EMAIL_TIMEOUT,
+                ),
+            ))
+        else:
+            checks.append(("Supported production email backend configured", False))
         checks.append(("Database reachable and migrations current", self._database_ready()))
         checks.append(("Persistent media volume mounted and writable", self._media_ready()))
         checks.append((
