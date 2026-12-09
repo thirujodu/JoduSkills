@@ -81,15 +81,16 @@ Set these variables on the **application** service. Use Railway's private servic
 | `MEDIA_ROOT` | `/app/backend/media` |
 | `MEDIA_VOLUME_MOUNT_PATH` | `/app/backend/media` (match the Railway volume mount and `MEDIA_ROOT`) |
 | `LOG_LEVEL` | `INFO` |
-| `EMAIL_BACKEND` | `django.core.mail.backends.smtp.EmailBackend` |
-| `EMAIL_HOST` | SMTP provider hostname |
+| `EMAIL_BACKEND` | Resend: `apps.core.email_backends.ResendEmailBackend`; SMTP: `django.core.mail.backends.smtp.EmailBackend` |
+| `RESEND_API_KEY` | Resend API secret stored only as a Railway secret; required when using Resend |
+| `EMAIL_HOST` | SMTP provider hostname; only required when using SMTP |
 | `EMAIL_PORT` | Secure SMTP port, commonly `587` for STARTTLS |
 | `EMAIL_HOST_USER` | SMTP username from the provider |
 | `EMAIL_HOST_PASSWORD` | SMTP credential stored only as a Railway secret |
 | `EMAIL_USE_TLS` | `True` for STARTTLS; set `False` when using SSL |
 | `EMAIL_USE_SSL` | `False` for STARTTLS; enable only for an SSL SMTP port |
-| `EMAIL_TIMEOUT` | `10` seconds |
-| `DEFAULT_FROM_EMAIL` | Verified sender address for the domain |
+| `EMAIL_TIMEOUT` | `10` seconds; used for SMTP and Resend HTTPS requests |
+| `DEFAULT_FROM_EMAIL` | Verified sender address on the Resend domain, or the SMTP provider's verified sender |
 | `PASSWORD_RESET_TIMEOUT` | `3600` seconds |
 | `DATABASE_BACKUP_LAST_SUCCESS_AT` | ISO-8601 timezone-aware time of the latest verified backup |
 | `DATABASE_BACKUP_MAX_AGE_DAYS` | `30` |
@@ -113,6 +114,14 @@ python -c "import secrets; print(secrets.token_urlsafe(64))"
 ```
 
 Set `PUBLIC_APP_URL`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, and `CORS_ALLOWED_ORIGINS` to the actual HTTPS hostname Railway assigns. Do not use localhost, `*`, or an HTTP origin. The production settings reject missing secrets, non-HTTPS origins, wildcard hosts, and loopback origins. Railway supplies `PORT`; do not hard-code it.
+
+### Resend email configuration
+
+To use Resend, set `EMAIL_BACKEND=apps.core.email_backends.ResendEmailBackend`, provide `RESEND_API_KEY` as a Railway secret, and set `DEFAULT_FROM_EMAIL` to an address on a domain verified in Resend. The API key must allow sending email and listing domains so the readiness command can verify sender status. The backend uses Resend's HTTPS API with the configured `EMAIL_TIMEOUT`; SMTP remains available by selecting Django's SMTP backend and setting the SMTP variables above.
+
+`python manage.py check_production_readiness` checks the Resend API key, rejects test-only senders (including `onboarding@resend.dev` and reserved example/test domains), and confirms the sender's domain is marked verified by Resend. The check fails closed if the provider cannot be reached or its domain list cannot be read. SMTP readiness checks credentials, transport security, and rejects test-only sender addresses; SMTP domain verification remains the responsibility of the SMTP provider. Provider response bodies, recipient addresses, email content, and API keys are not written to Resend backend logs.
+
+Do not enable public registration, live payments, paid internship enrollment, or certificate issuance as part of email setup; retain their existing disabled production values.
 
 The safe template is [backend/.env.production.example](backend/.env.production.example). Never copy production credentials into that file.
 
@@ -188,7 +197,7 @@ If the approved internship program is also ready for public display, run its val
 python manage.py seed_internships --publish
 ```
 
-Paid internship enrollment remains unavailable even if the program listing is published. Do not turn on the enrollment, payment, or certificate flags on production. Local test-mode implementations exist on an uncommitted feature branch only; live-mode configuration and production release approval remain outstanding. Never run the legacy seed command to revise edited content.
+Paid internship enrollment remains unavailable even if the program listing is published. Do not turn on the enrollment, payment, or certificate flags on production. Test-mode implementations are code-only and are not enabled in production; live-mode configuration and production release approval remain outstanding. Never run the legacy seed command to revise edited content.
 
 The authored Python curriculum, exact legacy baselines, and internship plans are maintained in source, but this deployment has not been rehearsed against a new staging database. First run the sequence in staging and compare its validation counts and browser-visible curriculum with the approved content before production.
 
@@ -224,7 +233,7 @@ python manage.py makemigrations --check --dry-run
 python manage.py check_production_readiness
 ```
 
-The readiness command fails closed unless registration and commercial flags remain disabled, security settings and SMTP are configured, migrations are current, `MEDIA_ROOT` is the actual mounted writable volume, and recent backup plus restore-test timestamps are recorded. Set `MEDIA_VOLUME_MOUNT_PATH` to the exact Railway volume mount. The command performs database reads and briefly creates/deletes a temporary file under the media mount to check writability; it does not create backups, inspect their contents, or perform a restore. Backup and restore timestamps are operator-supplied evidence, not proof that Railway backups exist or are recoverable. Record them only after the corresponding external operation has actually succeeded. Railway storage attachment and backup/restore state have not been independently verified for this release.
+The readiness command fails closed unless registration and commercial flags remain disabled, a supported SMTP or Resend sender is configured, migrations are current, `MEDIA_ROOT` is the actual mounted writable volume, and recent backup plus restore-test timestamps are recorded. For Resend, the command also checks provider-side sender-domain verification. Set `MEDIA_VOLUME_MOUNT_PATH` to the exact Railway volume mount. The command performs database reads and briefly creates/deletes a temporary file under the media mount to check writability; it does not create backups, inspect their contents, or perform a restore. Backup and restore timestamps are operator-supplied evidence, not proof that Railway backups exist or are recoverable. Record them only after the corresponding external operation has actually succeeded. Railway storage attachment and backup/restore state have not been independently verified for this release.
 
 Then verify in a staging environment before opening public registration:
 

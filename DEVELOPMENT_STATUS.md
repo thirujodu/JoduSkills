@@ -1,15 +1,43 @@
 # JoduSkills Development Status
 
-## Current local feature: internship management, payments, certificates and account operations
+## Current feature branch: Resend email integration
 
-**Status: Implemented locally on `feature/complete-internship-management`.** Changes remain uncommitted, unpushed, and undeployed; production remains on its previously deployed release.
+**Status: Implemented locally on `feature/resend-email-integration`, branched from the clean `main` checkout.** No production configuration or data was changed; no commit, push, or deployment was made.
+
+- Added a Django email backend that sends through Resend's HTTPS API, supports text/HTML and attachments, uses environment-provided credentials and timeout, and logs only sanitized error status.
+- Kept Django SMTP selectable. Production readiness now recognizes both backends, rejects test-only sender domains, and verifies Resend sender domains against the provider's domain list. Provider/API failures fail the readiness check without exposing credentials or response content.
+- Added mocked tests for delivery payloads, sanitized provider errors, domain verification/readiness, and password-reset email delivery through the shared reset workflow.
+- Added `RESEND_API_KEY` to environment examples and documented Railway setup, verified sender requirements, and SMTP fallback in [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md).
+- Targeted validation: `python manage.py test apps.core.test_email_backends apps.accounts.tests.PasswordResetResendTests` — **7 tests passed** using the isolated Django test database; `git diff --check` passed.
+- No migration or frontend change is required. Registration, live payments, paid enrollment, certificate issuance, and Razorpay test mode remain disabled.
+
+### Authentication recovery fix (2026-12-09)
+
+- Auth route changes now remount the form with fresh state. Login, registration, forgot-password, and reset-password success/error messages are separated; forgot-password remains generic, and “Password updated” appears only after a successful reset response.
+- Targeted `python manage.py test apps.accounts.tests` — **20 tests passed**, covering console-email reset-link generation, URL/token validity, expiry and single use, plus stale or invalid refresh cookies returning HTTP 401 and being cleared. Final full backend run — **123 tests passed** with Django system checks clean, using an isolated SQLite test database.
+- Final browser verification used a synthetic student in a separate SQLite database and Django’s console email backend. The actual generated link opened the reset form; the unmocked confirmation returned HTTP 200, the old password was rejected (401), the new password logged in successfully (200), and reusing the token was rejected (400). “Return to sign in” displayed the login form. The reset URL was captured in memory and was not included in output.
+- Frontend lint and production build passed. The back-link/heading gap measured 32px. No migration, production data/flag change, commit, or deployment was made; delivery through a real email provider remains unverified.
+
+### Final local workflow verification (2026-12-09)
+
+- `python manage.py test` — **119 tests passed** on the isolated local test database; Django system checks passed. Coverage exercises registration/login, course enrollment and assessments, internship enrollment/submissions/resubmission, mocked Razorpay payment verification, mentor evaluation/completion eligibility, PDF and QR certificate flows, and student/Admin dashboard APIs.
+- These are automated backend tests with isolated test data and mocked provider responses. No live Razorpay or Resend request was made. No production database, account, curriculum, or feature flag was changed.
+- Frontend `npm.cmd run lint` and `npm.cmd run build` both passed.
+- Browser check on the local Vite app: `/terms`, `/login`, `/register`, `/internships`, and `/certificate-verification` rendered at 320, 375, 768, 1024, and 1440 CSS pixels without horizontal overflow. Official certificate verification correctly showed Coming Soon while issuance is disabled.
+- The earlier broad workflow browser check used only the local Vite app, so course/internship journeys and student/Admin dashboard layouts were not verified in-browser. Subsequent authentication browser verification with isolated Django/SQLite is recorded above. The live Resend sender and Razorpay checkout remain unverified.
+- No defect was confirmed during that earlier broad workflow check; the authentication defects reproduced and fixed afterward are recorded above.
+- Next verification requires starting a local Django instance against an isolated test database and using provider mocks/test credentials for interactive checkout; custom domain purchase and production sender verification remain postponed. Keep all production feature flags disabled.
+
+## Existing internship management, payments, certificates and account operations
+
+**Status: Existing implementation present in the clean `main` baseline used by this feature branch.** The test results and production observations below are from earlier work and are retained as historical context; this Resend task did not modify those features or production.
 
 ### Account recovery, notifications and dashboards
 
 - Added throttled forgot-password and reset-confirmation APIs using Django's one-time password-reset tokens, generic account-enumeration-safe responses, configured token expiry, password validation, and refresh-token blacklisting after a successful reset. The React recovery pages now request and consume reset links.
 - Added SMTP configuration through environment variables. Payment confirmation, paid enrollment activation, internship completion, and certificate availability emails are scheduled after database commit; delivery errors are logged without logging recipient addresses or rolling back financial/completion state.
 - Expanded the student dashboard with internship progress, payment attempts, dates, certificate eligibility/status, and latest mentor feedback. Added a mobile-responsive Admin overview with aggregate-only student, enrollment, payment, and certificate metrics, while detailed record management remains in permission-controlled Django Admin.
-- Added `python manage.py check_production_readiness` to check production security flags, HTTPS origins, SMTP configuration, database/migration state, persistent media-volume mounting/writability, and operator-recorded backup/restore evidence. It does not create database backups or perform restores; media verification briefly creates and deletes a temporary file.
+- Added `python manage.py check_production_readiness` to check production security flags, HTTPS origins, SMTP or Resend email configuration, database/migration state, persistent media-volume mounting/writability, and operator-recorded backup/restore evidence. It does not create database backups or perform restores; media verification briefly creates and deletes a temporary file.
 - No migration was needed for this batch. The existing payment/webhook and certificate migrations on the feature branch remain unreviewed for production release.
 - Final validation: `python manage.py test` — **112 tests passed**; `python manage.py check` — passed; `python manage.py makemigrations --check --dry-run` — no changes; `npm.cmd run lint` — passed without warnings; `npm.cmd run build` — passed. New tests cover reset-link privacy/replay protection, refresh-token invalidation, notification idempotency, Admin permission scoping, and readiness checks.
 - SMTP delivery, production volume attachment, actual Railway backup/restore evidence, and visual/browser verification of the newly added dashboard pages were not exercised. No production settings/data were modified. No commit, push, merge, or deployment was made.
