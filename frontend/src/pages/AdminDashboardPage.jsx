@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom'
 import { ArrowRight, BarChart3, Users } from 'lucide-react'
 import useAuth from '../hooks/useAuth'
 import { adminService } from '../services/api'
+import { dashboardPathForRole } from '../utils/roleNavigation'
 
 function StatCard({ label, value, note }) {
   return <article className="dashboard-panel admin-stat-card">
@@ -28,7 +29,7 @@ export default function AdminDashboardPage() {
   }, [role])
 
   if (!loading && user?.role !== 'ADMIN' && user?.role !== 'CONTENT_MANAGER') {
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to={dashboardPathForRole(user?.role)} replace />
   }
 
   return <main className="admin-dashboard container">

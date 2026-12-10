@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, BookOpen, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Menu } from 'lucide-react'
 import { assessmentService, courseService, learningService } from '../services/api'
@@ -8,6 +8,7 @@ import TopicAccessGuard from '../components/learning/TopicAccessGuard'
 import NotFoundPage from './NotFoundPage'
 
 const CodeBlock = lazy(() => import('../components/learning/CodeBlock'))
+const TOPIC_LOAD_TIMEOUT_MS = 15000
 
 function ContentRenderer({ blocks }) {
   if (!blocks?.length) return <p>No lesson content has been published for this topic.</p>
@@ -63,7 +64,32 @@ export default function LearnPage() {
   const [error, setError] = useState('')
   const [locked, setLocked] = useState(null)
   const [showSidebar, setShowSidebar] = useState(false)
+  const [expandedModulesByCourse, setExpandedModulesByCourse] = useState({})
   const requestedTopicId = searchParams.get('topic')
+  const expandedModuleSlugs = useMemo(
+    () => new Set(expandedModulesByCourse[slug] || []),
+    [expandedModulesByCourse, slug],
+  )
+
+  const expandModuleContaining = useCallback((topicId, courseModules) => {
+    const module = courseModules.find((item) => item.topics?.some(
+      (topic) => String(topic.topic_id || topic.id) === String(topicId),
+    ))
+    if (!module) return
+    setExpandedModulesByCourse((current) => ({
+      ...current,
+      [slug]: [...new Set([...(current[slug] || []), module.slug])],
+    }))
+  }, [slug])
+
+  function toggleModule(moduleSlug) {
+    setExpandedModulesByCourse((current) => {
+      const expanded = new Set(current[slug] || [])
+      if (expanded.has(moduleSlug)) expanded.delete(moduleSlug)
+      else expanded.add(moduleSlug)
+      return { ...current, [slug]: [...expanded] }
+    })
+  }
 
   const modules = useMemo(() => (curriculum?.modules || []).map((module) => ({
     slug: module.slug,
@@ -95,28 +121,41 @@ export default function LearnPage() {
           return
         }
         setActiveTopic(selected || null)
+        if (selected) expandModuleContaining(selected.topic_id || selected.id, curriculumData.modules)
       })
       .catch((requestError) => active && setError(requestError.status === 403 ? 'Enrollment is required to open this course.' : requestError.status === 404 ? 'This course could not be found.' : requestError.message))
       .finally(() => active && setLoadedCourseRoute(routeKey))
     return () => { active = false }
-  }, [slug, requestedTopicId])
+  }, [slug, requestedTopicId, expandModuleContaining])
 
   useEffect(() => {
     if (!activeTopic) return
     let active = true
+    let timeoutId
     const topicId = activeTopic.topic_id || activeTopic.id
     async function loadTopic() {
       try {
-        await learningService.startTopic(topicId)
-        const [detail, content, code, interviewsData, exerciseData, materialData, assessmentData, bookmarkData] = await Promise.all([
-          learningService.topic(topicId),
-          learningService.content(topicId),
-          learningService.examples(topicId),
-          learningService.interviews(topicId),
-          learningService.exercises(topicId),
-          learningService.materials(topicId),
-          learningService.assessments(topicId),
-          learningService.bookmarks(),
+        const topicData = (async () => {
+          await learningService.startTopic(topicId)
+          return Promise.all([
+            learningService.topic(topicId),
+            learningService.content(topicId),
+            learningService.examples(topicId),
+            learningService.interviews(topicId),
+            learningService.exercises(topicId),
+            learningService.materials(topicId),
+            learningService.assessments(topicId),
+            learningService.bookmarks(),
+          ])
+        })()
+        const [detail, content, code, interviewsData, exerciseData, materialData, assessmentData, bookmarkData] = await Promise.race([
+          topicData,
+          new Promise((_, reject) => {
+            timeoutId = window.setTimeout(
+              () => reject(new Error('Lesson content is taking too long to load. Check your connection and refresh the page to try again.')),
+              TOPIC_LOAD_TIMEOUT_MS,
+            )
+          }),
         ])
         if (!active) return
         setTopicDetail(detail)
@@ -135,13 +174,23 @@ export default function LearnPage() {
         } else {
           setError(requestError.message)
         }
+      } finally {
+        window.clearTimeout(timeoutId)
       }
     }
     loadTopic()
-    return () => { active = false }
+    return () => {
+      active = false
+      window.clearTimeout(timeoutId)
+    }
   }, [activeTopic])
 
   function selectTopic(topicSlug) {
+    const selectedTopic = curriculum?.modules?.flatMap((module) => module.topics || []).find(
+      (topic) => String(topic.topic_id || topic.id) === String(topicSlug),
+    )
+    if (!selectedTopic?.is_accessible) return
+    expandModuleContaining(selectedTopic.topic_id || selectedTopic.id, curriculum?.modules || [])
     setLoadedTopicId(null)
     setError('')
     setLocked(null)
@@ -225,6 +274,7 @@ export default function LearnPage() {
       setError('')
       const data = await courseService.curriculum(slug)
       setCurriculum(data)
+      expandModuleContaining(activeTopic.topic_id || activeTopic.id, data.modules)
     } catch (requestError) {
       setError(requestError.data?.detail || requestError.message)
     }
@@ -257,12 +307,12 @@ export default function LearnPage() {
         courseTitle={course.title}
         modules={modules}
         activeTopicSlug={String(activeTopic.topic_id || activeTopic.id)}
-        expandedModuleSlugs={new Set(modules.filter((module) => module.topics.some((topic) => topic.slug === String(activeTopic.topic_id || activeTopic.id))).map((module) => module.slug))}
+        expandedModuleSlugs={expandedModuleSlugs}
         topicStatuses={topicStatuses}
         requiredTopics={Object.fromEntries(orderedTopics.map((topic) => [topic.slug, null]))}
         overallProgress={{ completed: overallProgress.completed, total: overallProgress.total, percentage: overallProgress.percentage }}
         completedTopicSlugs={orderedTopics.filter((topic) => topicStatuses[topic.slug] === 'COMPLETED').map((topic) => topic.slug)}
-        onToggleModule={() => {}}
+        onToggleModule={toggleModule}
         onSelectTopic={selectTopic}
         onClose={() => setShowSidebar(false)}
         open={showSidebar}

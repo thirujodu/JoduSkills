@@ -3,6 +3,7 @@ import { BadgeCheck, ClipboardCheck, FolderGit2, Users } from 'lucide-react'
 import { Navigate } from 'react-router-dom'
 import { internshipService } from '../services/api'
 import useAuth from '../hooks/useAuth'
+import { dashboardPathForRole } from '../utils/roleNavigation'
 import './InternshipsPage.css'
 
 function SubmissionFile({ submission }) {
@@ -121,7 +122,7 @@ export default function MentorInternshipPage() {
     return () => { active = false }
   }, [])
 
-  if (user?.role !== 'MENTOR') return <Navigate to="/dashboard" replace />
+  if (user?.role !== 'MENTOR') return <Navigate to={dashboardPathForRole(user?.role)} replace />
   return (
     <div className="container page-wrap internships-page">
       <header className="internship-hero internship-dashboard-hero">

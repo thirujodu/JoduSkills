@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, BookOpen, Check, ClipboardCheck, Code2, ShieldCheck } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { internshipService } from '../services/api'
+import { courseService, internshipService } from '../services/api'
 import useAuth from '../hooks/useAuth'
 import './InternshipsPage.css'
 
@@ -35,6 +35,10 @@ function ProgramDetails({
   curriculumError,
   onEnroll,
   eligibility,
+  eligibilityStatus,
+  eligibilityError,
+  onRetryEligibility,
+  courseLearning,
   busy,
   error,
   user,
@@ -108,10 +112,18 @@ function ProgramDetails({
           {!paidInternshipEnrollmentEnabled ? <p className="internship-muted" role="status">Coming Soon</p>
             : !user ? <Link className="button button-primary" to="/login" state={{ from: `${window.location.pathname}${window.location.search}` }}>Sign in to check eligibility <ArrowRight size={16} /></Link>
             : user.role !== 'STUDENT' ? <p className="internship-muted">Student accounts can enroll in internship programs.</p>
-              : <button className="button button-primary" disabled={busy || !selectedPlan || eligibility?.eligible === false} onClick={onEnroll}>
-                {busy ? 'Please wait…' : eligibility?.eligible ? 'Enroll' : 'Check eligibility to continue'} <ArrowRight size={16} />
-              </button>}
-          {paidInternshipEnrollmentEnabled && user?.role === 'STUDENT' && !eligibility && <p className="internship-muted">Eligibility is verified by Django before enrollment.</p>}
+              : eligibilityStatus === 'loading' ? <p className="internship-muted" role="status">Checking course progress and internship eligibility…</p>
+                : eligibilityStatus === 'error' ? <button className="button button-primary" type="button" onClick={onRetryEligibility}>Retry eligibility check <ArrowRight size={16} /></button>
+                  : eligibility?.eligible ? <button className="button button-primary" disabled={busy || !selectedPlan} onClick={onEnroll}>
+                    {busy ? 'Creating secure enrollment…' : 'Enroll and Continue to Payment'} <ArrowRight size={16} />
+                  </button>
+                    : eligibility?.course_completion_required && courseLearning?.enrolled === false
+                      ? <Link className="button button-primary" to={`/courses/${program.course_slug}`}>Go to Course <ArrowRight size={16} /></Link>
+                      : eligibility?.course_completion_required && courseLearning?.enrolled
+                        && courseLearning.course_progress?.total > courseLearning.course_progress?.completed
+                        ? <Link className="button button-primary" to={`/learn/${program.course_slug}`}>Continue Learning <ArrowRight size={16} /></Link>
+                        : <p className="internship-muted">Enrollment is unavailable until Django confirms that all requirements are met.</p>}
+          {paidInternshipEnrollmentEnabled && user?.role === 'STUDENT' && eligibilityError && <p className="internship-error" role="alert">{eligibilityError}</p>}
         </div>
       </section>
     </>
@@ -132,6 +144,9 @@ export default function InternshipsPage() {
   const [curriculumStatus, setCurriculumStatus] = useState('idle')
   const [curriculumError, setCurriculumError] = useState('')
   const [eligibility, setEligibility] = useState(null)
+  const [eligibilityState, setEligibilityState] = useState({ key: '', status: 'idle', courseLearning: null, error: '' })
+  const [eligibilityRetry, setEligibilityRetry] = useState(0)
+  const eligibilityKey = `${programSlug}:${activePlanSlug || ''}:${user?.id || ''}:${eligibilityRetry}`
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [loadedDetailsKey, setLoadedDetailsKey] = useState('')
@@ -189,15 +204,29 @@ export default function InternshipsPage() {
   }, [programSlug, activePlanSlug, program?.slug])
 
   useEffect(() => {
-    if (!paidInternshipEnrollmentEnabled || user?.role !== 'STUDENT' || !programSlug || !activePlanSlug) return
+    if (!paidInternshipEnrollmentEnabled || user?.role !== 'STUDENT' || !programSlug || !activePlanSlug || program?.slug !== programSlug || !program.course_slug) return
     let active = true
-    internshipService.eligibility(programSlug, activePlanSlug)
-      .then((data) => active && setEligibility(data))
-      .catch((requestError) => active && setError(requestError.message))
+    const key = eligibilityKey
+    Promise.all([
+      internshipService.eligibility(programSlug, activePlanSlug),
+      courseService.curriculum(program.course_slug),
+    ])
+      .then(([data, courseData]) => {
+        if (!active) return
+        setEligibility(data)
+        setEligibilityState({ key, status: 'ready', courseLearning: courseData, error: '' })
+      })
+      .catch((requestError) => active && setEligibilityState({
+        key,
+        status: 'error',
+        courseLearning: null,
+        error: requestError.message || 'Unable to check course progress and internship eligibility. Please try again.',
+      }))
     return () => { active = false }
-  }, [user, programSlug, activePlanSlug])
+  }, [user, user?.role, programSlug, activePlanSlug, program?.slug, program?.course_slug, eligibilityKey])
 
   const visibleProgram = program?.slug === programSlug ? program : null
+  const visibleEligibilityState = eligibilityState.key === eligibilityKey ? eligibilityState : null
   const visibleEligibility = eligibility?.program === programSlug && eligibility?.plan === selectedPlan?.slug
     ? eligibility
     : null
@@ -245,6 +274,10 @@ export default function InternshipsPage() {
           curriculumStatus={visibleCurriculumStatus}
           curriculumError={curriculumError}
           onEnroll={enroll}
+          eligibilityStatus={visibleEligibilityState?.status || 'loading'}
+          eligibilityError={visibleEligibilityState?.error}
+          onRetryEligibility={() => setEligibilityRetry((retry) => retry + 1)}
+          courseLearning={visibleEligibilityState?.courseLearning}
           eligibility={visibleEligibility}
           busy={busy}
           error={error}
