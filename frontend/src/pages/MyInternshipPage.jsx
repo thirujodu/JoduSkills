@@ -3,6 +3,7 @@ import { ArrowRight, BadgeCheck, ClipboardCheck, Clock3, FileText, FolderGit2, S
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { internshipService } from '../services/api'
 import useAuth from '../hooks/useAuth'
+import { dashboardPathForRole } from '../utils/roleNavigation'
 import './InternshipsPage.css'
 
 let razorpayScriptPromise
@@ -250,7 +251,7 @@ export default function MyInternshipPage() {
     }
   }
 
-  if (user?.role !== 'STUDENT') return <Navigate to="/dashboard" replace />
+  if (user?.role !== 'STUDENT') return <Navigate to={dashboardPathForRole(user?.role)} replace />
   if (error) return <div className="container page-wrap internships-page"><div className="internship-error" role="alert">{error}</div><Link className="button button-outline" to="/internships">Browse internships</Link></div>
 
   return (
@@ -318,7 +319,7 @@ export default function MyInternshipPage() {
               </section>
 
               <section className="internship-completion-card">
-                <BadgeCheck size={20} /><div><span className="eyebrow">COMPLETION ELIGIBILITY</span><h2>{enrollment.completion_eligibility?.eligible ? 'Requirements met; awaiting mentor recommendation' : 'Keep progressing'}</h2>
+                <BadgeCheck size={20} /><div><span className="eyebrow">COMPLETION ELIGIBILITY</span><h2>{enrollment.status === 'COMPLETED' ? 'Internship completed' : enrollment.completion_eligibility?.eligible ? 'Requirements met; awaiting mentor recommendation' : 'Keep progressing'}</h2>
                   {enrollment.completion_eligibility?.reasons?.length > 0 && <ul>{enrollment.completion_eligibility.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
                   {enrollment.certificate ? <>
                     <p>{enrollment.certificate.status === 'revoked' ? 'This certificate has been revoked.' : `Certificate ${enrollment.certificate.certificate_number} issued on ${new Date(enrollment.certificate.issued_at).toLocaleDateString()}.`}</p>

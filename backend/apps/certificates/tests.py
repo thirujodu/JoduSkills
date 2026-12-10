@@ -1,6 +1,12 @@
+import base64
+import binascii
 from datetime import timedelta
 from decimal import Decimal
+import re
+import zlib
+from unittest.mock import patch
 
+import qrcode
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -25,9 +31,25 @@ from apps.internships.models import (
 )
 
 from .models import InternshipCertificate
-from .services import certificate_eligibility, generate_certificate_pdf, issue_certificate
+from .services import certificate_eligibility, generate_certificate_pdf, issue_certificate, verification_url
 
 User = get_user_model()
+TEST_CERTIFICATE_LABEL = b"TEST / SAMPLE - NOT A VALID CREDENTIAL"
+
+
+def _pdf_content_streams(pdf_data):
+    content = []
+    normalized = pdf_data.replace(b"\r\n", b"\n")
+    for segment in re.split(rb"(?<!end)stream\n", normalized)[1:]:
+        stream = segment.split(b"endstream", 1)[0].rstrip(b"\r\n")
+        if stream.endswith(b"~>"):
+            stream = stream[:-2]
+        try:
+            decoded = base64.a85decode(stream)
+            content.append(zlib.decompress(decoded))
+        except (binascii.Error, ValueError, zlib.error):
+            continue
+    return b"".join(content)
 
 
 @override_settings(
@@ -211,7 +233,25 @@ class InternshipCertificateTests(TestCase):
         self.assertEqual(mail.outbox[0].subject, "Your JoduSkills internship certificate is available")
         self.assertEqual(certificate.completion_date, certificate.issued_at.date())
         pdf = generate_certificate_pdf(certificate)
-        self.assertTrue(pdf.read().startswith(b"%PDF-"))
+        pdf_data = pdf.read()
+        self.assertTrue(pdf_data.startswith(b"%PDF-"))
+        self.assertIn(TEST_CERTIFICATE_LABEL, _pdf_content_streams(pdf_data))
+        self.assertGreaterEqual(pdf_data.count(b"/Subtype /Image"), 2)
+
+        qr_data = []
+        original_add_data = qrcode.QRCode.add_data
+
+        def capture_qr_data(instance, data, *args, **kwargs):
+            qr_data.append(data)
+            return original_add_data(instance, data, *args, **kwargs)
+
+        with patch("qrcode.main.QRCode.add_data", new=capture_qr_data):
+            generate_certificate_pdf(certificate)
+        self.assertEqual(qr_data, [verification_url(certificate)])
+
+        with override_settings(DEBUG=False):
+            production_pdf = generate_certificate_pdf(certificate).read()
+        self.assertNotIn(TEST_CERTIFICATE_LABEL, _pdf_content_streams(production_pdf))
 
     def test_issuance_cannot_be_enabled_outside_debug(self):
         self.complete_enrollment()
@@ -250,6 +290,9 @@ class InternshipCertificateTests(TestCase):
         allowed = self.api.get(path)
         self.assertEqual(allowed.status_code, 200)
         self.assertEqual(allowed["Content-Type"], "application/pdf")
+        pdf_data = b"".join(allowed.streaming_content)
+        self.assertTrue(pdf_data.startswith(b"%PDF-"))
+        self.assertIn(TEST_CERTIFICATE_LABEL, _pdf_content_streams(pdf_data))
 
     def test_revoked_certificate_cannot_be_downloaded(self):
         self.complete_enrollment()

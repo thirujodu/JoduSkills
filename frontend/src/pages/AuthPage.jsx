@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, Mail, ShieldCheck, UserRound } from 'lucide-react'
 import useAuth from '../hooks/useAuth'
 import { authService } from '../services/api'
+import { dashboardPathForRole } from '../utils/roleNavigation'
 
 const publicRegistrationEnabled = import.meta.env.VITE_ENABLE_PUBLIC_REGISTRATION === 'true'
   || (import.meta.env.DEV && import.meta.env.VITE_ENABLE_PUBLIC_REGISTRATION !== 'false')
@@ -74,7 +75,7 @@ export default function AuthPage({ mode }) {
         setSent(true)
       } else if (isRegister) {
         const parts = values.fullName.trim().split(/\s+/)
-        await register({
+        const profile = await register({
           username: username.trim(),
           first_name: parts.shift() || '',
           last_name: parts.join(' ') || '',
@@ -85,10 +86,10 @@ export default function AuthPage({ mode }) {
           qualification: values.qualification,
           graduation_year: values.year ? Number(values.year) : null,
         })
-        navigate(location.state?.from || '/dashboard', { replace: true })
+        navigate(location.state?.from || dashboardPathForRole(profile.role), { replace: true })
       } else {
-        await login({ username: username || values.email, password })
-        navigate(location.state?.from || '/dashboard', { replace: true })
+        const profile = await login({ username: username || values.email, password })
+        navigate(location.state?.from || dashboardPathForRole(profile.role), { replace: true })
       }
     } catch (requestError) {
       const data = requestError.data

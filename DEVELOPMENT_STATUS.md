@@ -11,6 +11,14 @@
 - Targeted validation: `python manage.py test apps.core.test_email_backends apps.accounts.tests.PasswordResetResendTests` — **7 tests passed** using the isolated Django test database; `git diff --check` passed.
 - No migration or frontend change is required. Registration, live payments, paid enrollment, certificate issuance, and Razorpay test mode remain disabled.
 
+### Certificate end-to-end verification (2026-12-10)
+
+- Used a separate SQLite database with synthetic TEST SAMPLE accounts, a verified test-payment record, 31 elapsed days, course completion, four mentor-approved assignments, and an approved project.
+- In the local browser, the assigned mentor submitted final completion approval; Django confirmed eligibility and issued a certificate with a unique JDS number. The student certificate endpoint returned a branded PDF; its QR payload matched the public verification URL and its PDF displayed `TEST / SAMPLE - NOT A VALID CREDENTIAL`.
+- Public verification displayed valid status, then revoked status after revoking only the synthetic certificate. Targeted tests confirmed unauthorized and revoked downloads are denied and certificate bytes are non-empty.
+- `apps.certificates.tests` plus `apps.internships.tests`: **25 tests passed** on isolated SQLite. Frontend lint and production build passed. Fixed the student completion panel incorrectly saying it was still awaiting mentor approval after completion.
+- No production database/settings, real student dates, commit, or deployment were changed.
+
 ### Authentication recovery fix (2026-12-09)
 
 - Auth route changes now remount the form with fresh state. Login, registration, forgot-password, and reset-password success/error messages are separated; forgot-password remains generic, and “Password updated” appears only after a successful reset response.

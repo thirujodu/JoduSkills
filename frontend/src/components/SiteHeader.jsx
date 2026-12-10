@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { BookOpen, Menu, Moon, Search, Sun, X } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme'
 import useAuth from '../hooks/useAuth'
+import { dashboardPathForRole } from '../utils/roleNavigation'
 
 const navItems = [
   { label: 'Home', to: '/' },
@@ -36,7 +37,7 @@ export default function SiteHeader() {
   const { user, loading, logout } = useAuth()
   const isMentor = user?.role === 'MENTOR'
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'CONTENT_MANAGER'
-  const homePath = isMentor ? '/mentor/internships' : isAdmin ? '/admin-dashboard' : user ? '/dashboard' : '/'
+  const homePath = user ? dashboardPathForRole(user.role) : '/'
   const visibleNavItems = loading ? [] : user ? isMentor ? mentorNavItems : isAdmin ? adminNavItems : studentNavItems : navItems
 
   function search(event) {

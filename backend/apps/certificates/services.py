@@ -134,6 +134,13 @@ def generate_certificate_pdf(certificate):
     pdf.rect(24, page_height - 37, page_width - 48, 3, fill=1, stroke=0)
     pdf.drawImage(_logo_image(), 65, page_height - 147, width=76, height=76, preserveAspectRatio=True, mask="auto")
 
+    if settings.DEBUG:
+        pdf.setFillColor(colors.HexColor("#FFF2D6"))
+        pdf.roundRect(page_width / 2 - 122, page_height - 86, 244, 18, 8, fill=1, stroke=0)
+        pdf.setFillColor(colors.HexColor("#8B4F00"))
+        pdf.setFont("Helvetica-Bold", 8)
+        pdf.drawCentredString(page_width / 2, page_height - 80, "TEST / SAMPLE - NOT A VALID CREDENTIAL")
+
     pdf.setFillColor(navy)
     pdf.setFont("Helvetica-Bold", 27)
     pdf.drawCentredString(page_width / 2, page_height - 103, "CERTIFICATE OF COMPLETION")
