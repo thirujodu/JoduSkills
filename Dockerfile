@@ -6,7 +6,7 @@ RUN npm ci
 COPY frontend/ ./
 ENV VITE_API_BASE_URL=/api/v1
 ENV VITE_ENABLE_PAID_INTERNSHIP_ENROLLMENT=false
-ENV VITE_ENABLE_PUBLIC_REGISTRATION=false
+ENV VITE_ENABLE_PUBLIC_REGISTRATION=true
 RUN npm run build
 
 FROM python:3.12-slim-bookworm AS python-dependencies
