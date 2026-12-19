@@ -96,23 +96,13 @@ def takeable_attempt_payload(attempt):
     }
 
 
-@transaction.atomic
-def submit_attempt(attempt, answers):
-    if attempt.status != AssessmentAttempt.Status.IN_PROGRESS:
-        raise ValidationError({"code": "ATTEMPT_NOT_IN_PROGRESS", "detail": "This attempt cannot be submitted again."})
-
-    snapshot = attempt.question_snapshot
-    if snapshot.get("time_limit_minutes"):
-        expiration = attempt.started_at + timedelta(minutes=snapshot["time_limit_minutes"])
-        if timezone.now() >= expiration:
-            attempt.status = AssessmentAttempt.Status.EXPIRED
-            attempt.save(update_fields=["status", "updated_at"])
-            raise ValidationError({"code": "ATTEMPT_EXPIRED", "detail": "The assessment attempt has expired."})
-
+def grade_answer_snapshot(snapshot, answers):
     if not isinstance(answers, list):
         raise ValidationError({"answers": "Answers must be a list."})
     answer_map = {}
     for answer in answers:
+        if not isinstance(answer, dict):
+            raise ValidationError({"answers": "Each answer must be an object."})
         question_id = str(answer.get("question_id", ""))
         option_id = str(answer.get("selected_option_id", ""))
         if question_id in answer_map:
@@ -128,7 +118,7 @@ def submit_attempt(attempt, answers):
     total_marks = 0
     obtained_marks = 0
     correct_answers = 0
-    responses = []
+    question_results = []
     for question_id, question in snapshot_questions.items():
         selected = answer_map[question_id]
         valid_options = {option["option_id"] for option in question["options"]}
@@ -144,30 +134,67 @@ def submit_attempt(attempt, answers):
         awarded = marks if is_correct else 0
         obtained_marks += awarded
         correct_answers += 1 if is_correct else 0
-        responses.append(AssessmentResponse(
-            attempt=attempt,
-            question_snapshot_reference=question_id,
-            selected_option_snapshot_reference=selected,
-            is_correct=is_correct,
-            marks_awarded=awarded,
-        ))
+        question_results.append({
+            "question_id": question_id,
+            "question_text": question["question_text"],
+            "selected_option_id": selected,
+            "is_correct": is_correct,
+            "marks_awarded": awarded,
+            "correct_option_id": question["correct_option_id"],
+            "explanation": question["explanation"],
+        })
 
-    incorrect_answers = len(snapshot_questions) - correct_answers
     percentage = (
         Decimal(obtained_marks) * Decimal(100) / Decimal(total_marks)
         if total_marks else Decimal("0")
     ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    is_passed = percentage >= Decimal(attempt.passing_percentage_snapshot)
+    return {
+        "total_questions": len(snapshot_questions),
+        "answered_questions": len(answer_map),
+        "correct_answers": correct_answers,
+        "incorrect_answers": len(snapshot_questions) - correct_answers,
+        "total_marks": total_marks,
+        "obtained_marks": obtained_marks,
+        "percentage": percentage,
+        "is_passed": percentage >= Decimal(snapshot["passing_percentage"]),
+        "question_results": question_results,
+    }
+
+
+@transaction.atomic
+def submit_attempt(attempt, answers):
+    if attempt.status != AssessmentAttempt.Status.IN_PROGRESS:
+        raise ValidationError({"code": "ATTEMPT_NOT_IN_PROGRESS", "detail": "This attempt cannot be submitted again."})
+
+    snapshot = attempt.question_snapshot
+    if snapshot.get("time_limit_minutes"):
+        expiration = attempt.started_at + timedelta(minutes=snapshot["time_limit_minutes"])
+        if timezone.now() >= expiration:
+            attempt.status = AssessmentAttempt.Status.EXPIRED
+            attempt.save(update_fields=["status", "updated_at"])
+            raise ValidationError({"code": "ATTEMPT_EXPIRED", "detail": "The assessment attempt has expired."})
+
+    graded = grade_answer_snapshot(snapshot, answers)
+    responses = [
+        AssessmentResponse(
+            attempt=attempt,
+            question_snapshot_reference=result["question_id"],
+            selected_option_snapshot_reference=result["selected_option_id"],
+            is_correct=result["is_correct"],
+            marks_awarded=result["marks_awarded"],
+        )
+        for result in graded["question_results"]
+    ]
 
     attempt.status = AssessmentAttempt.Status.SUBMITTED
-    attempt.total_questions = len(snapshot_questions)
-    attempt.answered_questions = len(answer_map)
-    attempt.correct_answers = correct_answers
-    attempt.incorrect_answers = incorrect_answers
-    attempt.total_marks = total_marks
-    attempt.obtained_marks = obtained_marks
-    attempt.percentage = percentage
-    attempt.is_passed = is_passed
+    attempt.total_questions = graded["total_questions"]
+    attempt.answered_questions = graded["answered_questions"]
+    attempt.correct_answers = graded["correct_answers"]
+    attempt.incorrect_answers = graded["incorrect_answers"]
+    attempt.total_marks = graded["total_marks"]
+    attempt.obtained_marks = graded["obtained_marks"]
+    attempt.percentage = graded["percentage"]
+    attempt.is_passed = graded["is_passed"]
     attempt.submitted_at = timezone.now()
     attempt.save()
     AssessmentResponse.objects.bulk_create(responses)

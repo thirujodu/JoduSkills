@@ -25,6 +25,7 @@ from .models import StudentProfile
 from .serializers import (
     ChangePasswordSerializer,
     LoginSerializer,
+    PortalLoginSerializer,
     MeSerializer,
     StudentProfileSerializer,
     StudentRegistrationSerializer,
@@ -75,8 +76,9 @@ class RegisterView(AuthScopedThrottleMixin, generics.CreateAPIView):
 
 
 class LoginView(AuthScopedThrottleMixin, TokenObtainPairView):
-    serializer_class = LoginSerializer
+    serializer_class = PortalLoginSerializer
     permission_classes = [AllowAny]
+    allowed_roles = {User.Role.STUDENT}
 
     def post(self, request, *args, **kwargs):
         response = super().post(request, *args, **kwargs)
@@ -93,7 +95,17 @@ class LoginView(AuthScopedThrottleMixin, TokenObtainPairView):
         return response
 
 
-class CsrfTokenView(AuthScopedThrottleMixin, APIView):
+class AdminLoginView(LoginView):
+    serializer_class = PortalLoginSerializer
+    allowed_roles = {User.Role.ADMIN, User.Role.CONTENT_MANAGER}
+
+
+class MentorLoginView(LoginView):
+    serializer_class = PortalLoginSerializer
+    allowed_roles = {User.Role.MENTOR}
+
+
+class CsrfTokenView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 

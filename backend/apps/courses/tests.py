@@ -93,7 +93,7 @@ class CourseModelTests(TestCase):
         self.assertFalse(module.is_published)
         self.assertFalse(topic.is_published)
 
-    def test_public_visibility_requires_active_category_published_course_and_module(self):
+    def test_public_topic_visibility_does_not_depend_on_internal_module_publication(self):
         course = Course.objects.create(
             category=self.category,
             title="Python",
@@ -107,7 +107,6 @@ class CourseModelTests(TestCase):
             course=course,
             title="Basics",
             slug="basics",
-            is_published=True,
         )
         topic = Topic.objects.create(
             module=module,
@@ -116,7 +115,7 @@ class CourseModelTests(TestCase):
             is_published=True,
         )
         self.assertTrue(course in Course.objects.publicly_visible())
-        self.assertTrue(module.is_publicly_visible())
+        self.assertFalse(module.is_publicly_visible())
         self.assertTrue(topic.is_publicly_visible())
 
 
@@ -370,6 +369,35 @@ class CourseApiTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
 
+    def test_coming_soon_course_is_listed_without_exposing_its_curriculum(self):
+        coming_soon = Course.objects.create(
+            category=self.category,
+            title="Coming soon Python",
+            slug="coming-soon-python",
+            short_description="More lessons are on the way.",
+            status=Course.Status.COMING_SOON,
+            created_by=self.user,
+        )
+        Module.objects.create(
+            course=coming_soon,
+            title="Draft module",
+            slug="coming-soon-draft-module",
+            is_published=True,
+        )
+
+        listing = self.client.get("/api/v1/courses/")
+        slugs = [item["slug"] for item in listing.json()["results"]]
+        self.assertIn(coming_soon.slug, slugs)
+        listed_course = next(item for item in listing.json()["results"] if item["slug"] == coming_soon.slug)
+        self.assertEqual(listed_course["status"], Course.Status.COMING_SOON)
+        self.assertEqual(listed_course["published_module_count"], 0)
+
+        detail = self.client.get(f"/api/v1/courses/{coming_soon.slug}/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()["status"], Course.Status.COMING_SOON)
+        curriculum = self.client.get(f"/api/v1/courses/{coming_soon.slug}/curriculum/")
+        self.assertEqual(curriculum.status_code, 404)
+
     def test_authenticated_non_enrolled_student_gets_only_public_curriculum_preview(self):
         from rest_framework.test import APIClient
 
@@ -380,3 +408,146 @@ class CourseApiTests(TestCase):
         self.assertFalse(response.json()["enrolled"])
         self.assertEqual(response.json()["modules"][0]["topics"][0]["title"], self.topic.title)
         self.assertNotIn("is_accessible", response.json()["modules"][0]["topics"][0])
+
+    def test_anonymous_users_can_open_published_lesson_resources_and_solutions(self):
+        from apps.courses.models import (
+            CodeExample,
+            ContentBlock,
+            InterviewQuestion,
+            PracticeExercise,
+            StudyMaterial,
+        )
+
+        ContentBlock.objects.create(
+            topic=self.topic,
+            block_type=ContentBlock.BlockType.PARAGRAPH,
+            body="Public lesson text.",
+            is_published=True,
+            created_by=self.user,
+        )
+        CodeExample.objects.create(
+            topic=self.topic,
+            title="Public example",
+            source_code="print('public')",
+            is_published=True,
+        )
+        InterviewQuestion.objects.create(
+            topic=self.topic,
+            question="What is a variable?",
+            short_answer="A named value.",
+            is_published=True,
+            created_by=self.user,
+        )
+        PracticeExercise.objects.create(
+            topic=self.topic,
+            title="Public exercise",
+            problem_statement="Create a variable.",
+            solution_code="name = 'JoduSkills'",
+            solution_explanation="Assign a value to a name.",
+            is_published=True,
+        )
+        StudyMaterial.objects.create(
+            topic=self.topic,
+            title="Public material",
+            resource_type=StudyMaterial.ResourceType.EXTERNAL_LINK,
+            external_url="https://example.com/material",
+            is_published=True,
+        )
+
+        paths = [
+            f"/api/v1/topics/{self.topic.id}/",
+            f"/api/v1/topics/{self.topic.id}/content/",
+            f"/api/v1/topics/{self.topic.id}/examples/",
+            f"/api/v1/topics/{self.topic.id}/interview-questions/",
+            f"/api/v1/topics/{self.topic.id}/exercises/",
+            f"/api/v1/topics/{self.topic.id}/materials/",
+            f"/api/v1/courses/{self.course.slug}/interview-questions/",
+        ]
+        for path in paths:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+
+        exercises = self.client.get(f"/api/v1/topics/{self.topic.id}/exercises/")
+        self.assertEqual(exercises.json()[0]["solution_code"], "name = 'JoduSkills'")
+        self.assertEqual(exercises.json()[0]["solution_explanation"], "Assign a value to a name.")
+
+    def test_paid_course_topics_require_an_active_enrollment(self):
+        paid_course = Course.objects.create(
+            category=self.category,
+            title="Paid Python",
+            slug="paid-python",
+            short_description="A paid course.",
+            description="Published paid course.",
+            status=Course.Status.PUBLISHED,
+            is_free=False,
+            created_by=self.user,
+        )
+        paid_module = Module.objects.create(
+            course=paid_course,
+            title="Basics",
+            slug="paid-basics",
+            is_published=True,
+        )
+        paid_topic = Topic.objects.create(
+            module=paid_module,
+            title="Variables",
+            slug="paid-variables",
+            is_published=True,
+        )
+        from apps.courses.models import InterviewQuestion
+
+        InterviewQuestion.objects.create(
+            topic=paid_topic,
+            question="Paid interview question?",
+            short_answer="A protected answer.",
+            created_by=self.user,
+            is_published=True,
+        )
+        path = f"/api/v1/topics/{paid_topic.id}/"
+
+        anonymous_response = self.client.get(path)
+        self.assertEqual(anonymous_response.status_code, 403)
+        self.assertEqual(anonymous_response.json()["code"], "ENROLLMENT_REQUIRED")
+        self.assertEqual(
+            self.client.get(f"/api/v1/courses/{paid_course.slug}/interview-questions/").status_code,
+            403,
+        )
+
+        from rest_framework.test import APIClient
+        from apps.learning.models import Enrollment
+
+        student_client = APIClient()
+        student_client.force_authenticate(self.user)
+        unenrolled_response = student_client.get(path)
+        self.assertEqual(unenrolled_response.status_code, 403)
+        self.assertFalse(Enrollment.objects.filter(student=self.user, course=paid_course).exists())
+
+        Enrollment.objects.create(student=self.user, course=paid_course)
+        enrolled_response = student_client.get(path)
+        self.assertEqual(enrolled_response.status_code, 200)
+
+    def test_unpublished_topic_resources_are_not_exposed_anonymously(self):
+        self.topic.is_published = False
+        self.topic.save(update_fields=["is_published", "updated_at"])
+
+        for resource in ("", "content", "examples", "interview-questions", "exercises", "materials", "assessments"):
+            path = f"/api/v1/topics/{self.topic.id}/{resource}"
+            if resource:
+                path += "/"
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 404)
+
+    def test_private_student_endpoints_still_require_authentication(self):
+        private_paths = [
+            "/api/v1/me/dashboard/",
+            "/api/v1/me/enrollments/",
+            "/api/v1/me/topic-progress/",
+            "/api/v1/me/bookmarks/",
+            "/api/v1/me/assessment-attempts/",
+        ]
+        for path in private_paths:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 401)

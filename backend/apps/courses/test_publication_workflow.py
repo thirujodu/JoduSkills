@@ -8,16 +8,18 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from apps.assessments.models import Assessment, MCQOption
+from apps.core.models import AdminAuditLog
 from apps.courses.models import (
     CodeExample,
     ContentBlock,
     Course,
     InterviewQuestion,
+    Module,
     PracticeExercise,
     StudyMaterial,
     Topic,
 )
-from apps.learning.models import Enrollment
+from apps.learning.models import Bookmark, Enrollment, TopicProgress
 from apps.projects.models import MiniProject
 
 
@@ -31,6 +33,12 @@ class PythonCoursePublicationWorkflowTests(TestCase):
             username="publication-workflow-student",
             email="publication-workflow-student@example.com",
             password="test-password",
+        )
+        cls.admin = get_user_model().objects.create_user(
+            username="publication-workflow-admin",
+            email="publication-workflow-admin@example.com",
+            password="test-password",
+            role="ADMIN",
         )
 
     def setUp(self):
@@ -120,6 +128,7 @@ class PythonCoursePublicationWorkflowTests(TestCase):
             validate_published_course_hierarchy(self.course)
 
     def test_publication_is_atomic_and_leaves_excluded_drafts_unpublished(self):
+        self.mark_as_previously_published()
         topic = Topic.objects.get(slug="welcome-to-python")
         creator = self.course.created_by
         edited_example = topic.code_examples.get(display_order=1)
@@ -214,6 +223,173 @@ class PythonCoursePublicationWorkflowTests(TestCase):
         response = client.get(f"/api/v1/topics/{locked_topic.pk}/content/")
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.json()["code"], "TOPIC_LOCKED")
+
+    def test_python_republication_uses_dynamic_reviewed_curriculum(self):
+        self.mark_as_previously_published()
+        self.client = APIClient()
+        self.client.force_authenticate(self.admin)
+        first_module = self.course.modules.order_by("display_order", "id").first()
+        existing_topics = list(first_module.topics.order_by("display_order", "id"))
+        reversed_ids = [topic.pk for topic in reversed(existing_topics)]
+        reordered = self.client.post(
+            "/api/v1/admin/cms/reorder/topics/",
+            {"parent_id": first_module.pk, "ids": reversed_ids},
+            format="json",
+        )
+        self.assertEqual(reordered.status_code, 200, reordered.content)
+
+        new_module = Module.objects.create(
+            course=self.course,
+            title="Administrator module",
+            slug="administrator-module",
+            display_order=40,
+        )
+        new_topic = Topic.objects.create(
+            module=new_module,
+            title="Administrator topic",
+            slug="administrator-topic",
+            introduction="A reviewed topic added through the Course Studio.",
+            learning_objectives="Practice the newly added material.",
+            display_order=1,
+            requires_assessment=False,
+        )
+        module_published = self.client.post(
+            f"/api/v1/admin/cms/modules/{new_module.pk}/publish/"
+        )
+        self.assertEqual(module_published.status_code, 200, module_published.content)
+        topic_published = self.client.post(
+            f"/api/v1/admin/cms/topics/{new_topic.pk}/publish/"
+        )
+        self.assertEqual(topic_published.status_code, 200, topic_published.content)
+        reviewed_block = ContentBlock.objects.create(
+            topic=new_topic,
+            block_type=ContentBlock.BlockType.PARAGRAPH,
+            body="Reviewed content for the new dynamic topic.",
+            display_order=1,
+            created_by=self.admin,
+        )
+        block_published = self.client.post(
+            f"/api/v1/admin/cms/content-blocks/{reviewed_block.pk}/publish/"
+        )
+        self.assertEqual(block_published.status_code, 200, block_published.content)
+
+        original_topic = existing_topics[0]
+        unused_draft = ContentBlock.objects.create(
+            topic=original_topic,
+            block_type=ContentBlock.BlockType.PARAGRAPH,
+            body="This unrelated draft must remain unpublished.",
+            display_order=99,
+            created_by=self.admin,
+        )
+        deleted_block = ContentBlock.objects.create(
+            topic=original_topic,
+            block_type=ContentBlock.BlockType.PARAGRAPH,
+            body="This unused block is removed before publication.",
+            display_order=98,
+            created_by=self.admin,
+        )
+        delete_response = self.client.delete(f"/api/v1/admin/cms/content-blocks/{deleted_block.pk}/")
+        self.assertEqual(delete_response.status_code, 204, delete_response.content)
+        unused_draft.refresh_from_db()
+        self.assertEqual(unused_draft.display_order, 12)
+
+        enrollment = Enrollment.objects.create(student=self.student, course=self.course)
+        progress = TopicProgress.objects.create(
+            student=self.student,
+            topic=original_topic,
+            status=TopicProgress.Status.COMPLETED,
+            assessment_passed=True,
+        )
+        bookmark = Bookmark.objects.create(student=self.student, topic=original_topic)
+
+        selected_topic_ids = list(
+            Topic.objects.filter(
+                module__course=self.course,
+                is_published=True,
+            ).values_list("pk", flat=True)
+        )
+        validation = self.client.post(
+            f"/api/v1/admin/cms/courses/{self.course.pk}/validate/",
+            {"topic_ids": selected_topic_ids},
+            format="json",
+        )
+        self.assertEqual(validation.status_code, 200, validation.content)
+        self.assertTrue(validation.json()["valid"])
+        published = self.client.post(
+            f"/api/v1/admin/cms/courses/{self.course.pk}/publish/",
+            {"topic_ids": selected_topic_ids},
+            format="json",
+        )
+        self.assertEqual(published.status_code, 200, published.content)
+
+        self.course.refresh_from_db()
+        new_module.refresh_from_db()
+        new_topic.refresh_from_db()
+        reviewed_block.refresh_from_db()
+        self.assertEqual(self.course.status, Course.Status.PUBLISHED)
+        self.assertTrue(new_module.is_publicly_visible())
+        self.assertTrue(new_topic.is_publicly_visible())
+        self.assertTrue(reviewed_block.is_published)
+        self.assertFalse(ContentBlock.objects.filter(pk=deleted_block.pk).exists())
+        self.assertFalse(unused_draft.is_published)
+        self.assertTrue(Enrollment.objects.filter(pk=enrollment.pk).exists())
+        self.assertTrue(TopicProgress.objects.filter(pk=progress.pk).exists())
+        self.assertTrue(Bookmark.objects.filter(pk=bookmark.pk).exists())
+        self.assertEqual(
+            list(first_module.topics.order_by("display_order", "id").values_list("id", flat=True)),
+            reversed_ids,
+        )
+        curriculum = self.client.get(
+            f"/api/v1/courses/{self.course.slug}/curriculum/"
+        )
+        self.assertEqual(curriculum.status_code, 200, curriculum.content)
+        visible_titles = {
+            topic["title"]
+            for module in curriculum.json()["modules"]
+            for topic in module["topics"]
+        }
+        self.assertIn("Administrator topic", visible_titles)
+        self.assertEqual(Topic.objects.get(pk=existing_topics[0].pk).pk, existing_topics[0].pk)
+
+    def test_generic_publication_reports_duplicate_orders_and_topic_links(self):
+        self.client = APIClient()
+        self.client.force_authenticate(self.admin)
+        module = self.course.modules.order_by("display_order", "id").first()
+        topic = module.topics.order_by("display_order", "id").first()
+        module.topics.filter(pk=topic.pk).update(course_display_order=2)
+        module.topics.exclude(pk=topic.pk).filter(course_display_order=2).update(course_display_order=2)
+
+        response = self.client.post(
+            f"/api/v1/admin/cms/courses/{self.course.pk}/validate/"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("issues", response.json())
+        self.assertTrue(any("display orders" in issue["message"] for issue in response.json()["issues"]))
+        self.assertTrue(any(
+            issue["href"].endswith(f"/topics/{topic.pk}")
+            for issue in response.json()["issues"]
+        ))
+
+    def mark_as_previously_published(self):
+        self.course.modules.update(is_published=True)
+        self.topics.update(is_published=True)
+        for model in (
+            ContentBlock,
+            CodeExample,
+            InterviewQuestion,
+            PracticeExercise,
+            Assessment,
+            StudyMaterial,
+        ):
+            model.objects.filter(topic__in=self.topics).update(is_published=True)
+        self.course.mini_projects.update(is_published=True)
+        AdminAuditLog.objects.create(
+            actor=self.admin,
+            action=AdminAuditLog.Action.PUBLISH,
+            entity_type="Course",
+            entity_id=str(self.course.pk),
+        )
 
     def test_failed_final_validation_rolls_back_the_publication(self):
         with patch(

@@ -193,7 +193,7 @@ class PythonCurriculumRevisionTests(TestCase):
         self.assertNotIn("correct_option_id", serialized)
         self.assertNotIn("is_correct", serialized)
 
-    def test_publication_validation_requires_revised_quality_content(self):
+    def test_generic_publication_validation_checks_assessment_integrity(self):
         call_command("revise_python_curriculum", apply=True, stdout=StringIO())
         self.assertTrue(validate_course_draft_readiness(self.course))
 
@@ -201,6 +201,11 @@ class PythonCurriculumRevisionTests(TestCase):
         MCQOption.objects.filter(question__assessment=assessment).update(is_correct=False)
         for question in assessment.questions.all():
             question.options.filter(display_order=1).update(is_correct=True)
+
+        self.assertTrue(validate_course_draft_readiness(self.course))
+
+        question = assessment.questions.first()
+        question.options.filter(display_order=1).update(is_correct=False)
         with self.assertRaises(ValidationError):
             validate_course_draft_readiness(self.course)
 

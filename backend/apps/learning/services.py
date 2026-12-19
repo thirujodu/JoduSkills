@@ -12,17 +12,33 @@ class TopicAccessService:
         self.student = student
 
     def get_ordered_topics(self, course):
+        from apps.courses.models import Topic
         return list(
-            course.modules.filter(is_published=True)
-            .prefetch_related("topics")
-            .order_by("display_order", "id")
+            Topic.objects.filter(
+                module__course=course,
+                is_published=True,
+            ).select_related("module").order_by(
+                "course_display_order",
+                "module__display_order",
+                "module_id",
+                "display_order",
+                "id",
+            )
         )
 
     def ordered_published_topics(self, course):
-        from apps.courses.models import Module
+        from apps.courses.models import Topic
         return list(
-            course.modules.filter(is_published=True)
-            .values_list("topics", flat=True)
+            Topic.objects.filter(
+                module__course=course,
+                is_published=True,
+            ).order_by(
+                "course_display_order",
+                "module__display_order",
+                "module_id",
+                "display_order",
+                "id",
+            ).values_list("pk", flat=True)
         )
 
     def enrollment_required(self, course):
@@ -41,11 +57,11 @@ class TopicAccessService:
         return list(
             Topic.objects.filter(
                 module__course=course,
-                module__is_published=True,
                 is_published=True,
             ).select_related("module").order_by(
+                "course_display_order",
                 "module__display_order",
-                "module__id",
+                "module_id",
                 "display_order",
                 "id",
             )
@@ -115,10 +131,11 @@ class TopicAccessService:
             ).exists():
                 passed_count += 1
         return {
+            "id": topic.id,
             "topic_id": topic.id,
             "title": topic.title,
             "slug": topic.slug,
-            "display_order": topic.display_order,
+            "display_order": topic.course_display_order or topic.display_order,
             "estimated_read_time": topic.estimated_read_time_minutes,
             "status": state,
             "is_accessible": accessible,

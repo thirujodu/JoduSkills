@@ -26,6 +26,16 @@ from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 
 from apps.core.views import AdminDashboardView
+from apps.core.admin_management_views import (
+    AdminAuditListView,
+    AdminCertificateListView,
+    AdminEnrollmentListView,
+    AdminMentorListView,
+    AdminPaymentListView,
+    AdminStudentDetailView,
+    AdminStudentListView,
+    AdminInternshipListView,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +71,15 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/health/", HealthView.as_view(), name="health-check"),
     path("api/v1/admin/dashboard/", AdminDashboardView.as_view(), name="admin-dashboard"),
+    path("api/v1/admin/students/", AdminStudentListView.as_view()),
+    path("api/v1/admin/students/<int:user_id>/", AdminStudentDetailView.as_view()),
+    path("api/v1/admin/internships/", AdminInternshipListView.as_view()),
+    path("api/v1/admin/enrollments/", AdminEnrollmentListView.as_view()),
+    path("api/v1/admin/payments/", AdminPaymentListView.as_view()),
+    path("api/v1/admin/mentors/", AdminMentorListView.as_view()),
+    path("api/v1/admin/certificates/", AdminCertificateListView.as_view()),
+    path("api/v1/admin/audit/", AdminAuditListView.as_view()),
+    path("api/v1/admin/cms/", include("apps.courses.admin_urls")),
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/", include("apps.courses.urls")),
     path("api/v1/", include("apps.learning.urls")),

@@ -2,6 +2,7 @@ import { Suspense, useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import SiteHeader from '../components/SiteHeader'
 import SiteFooter from '../components/SiteFooter'
+import WelcomeModal from '../components/WelcomeModal'
 
 function RouteScrollReset() {
   const { pathname, hash } = useLocation()
@@ -32,6 +33,7 @@ export default function SiteLayout({ onRouteReadinessChange }) {
         </Suspense>
       </main>
       <SiteFooter />
+      <WelcomeModal />
       <RouteScrollReset />
     </>
   )

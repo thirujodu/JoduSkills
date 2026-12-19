@@ -6,6 +6,8 @@ import useAuth from '../hooks/useAuth'
 import './InternshipsPage.css'
 
 const paidInternshipEnrollmentEnabled = import.meta.env.VITE_ENABLE_PAID_INTERNSHIP_ENROLLMENT === 'true'
+const publicRegistrationEnabled = import.meta.env.VITE_ENABLE_PUBLIC_REGISTRATION === 'true'
+  || (import.meta.env.DEV && import.meta.env.VITE_ENABLE_PUBLIC_REGISTRATION !== 'false')
 
 function formatPrice(price, currency = 'INR') {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Number(price))
@@ -42,6 +44,7 @@ function ProgramDetails({
   busy,
   error,
   user,
+  returnTo,
 }) {
   const plans = program.plans || []
   return (
@@ -110,7 +113,10 @@ function ProgramDetails({
           </div>}
           {paidInternshipEnrollmentEnabled && error && <p className="internship-error" role="alert">{error}</p>}
           {!paidInternshipEnrollmentEnabled ? <p className="internship-muted" role="status">Coming Soon</p>
-            : !user ? <Link className="button button-primary" to="/login" state={{ from: `${window.location.pathname}${window.location.search}` }}>Sign in to check eligibility <ArrowRight size={16} /></Link>
+            : !user ? <div className="internship-auth-actions">
+              <Link className="button button-primary" to={`/login?returnTo=${encodeURIComponent(returnTo)}`}>Sign in to check eligibility <ArrowRight size={16} /></Link>
+              {publicRegistrationEnabled && <Link className="button button-outline" to={`/register?returnTo=${encodeURIComponent(returnTo)}`}>Create account <ArrowRight size={16} /></Link>}
+            </div>
             : user.role !== 'STUDENT' ? <p className="internship-muted">Student accounts can enroll in internship programs.</p>
               : eligibilityStatus === 'loading' ? <p className="internship-muted" role="status">Checking course progress and internship eligibility…</p>
                 : eligibilityStatus === 'error' ? <button className="button button-primary" type="button" onClick={onRetryEligibility}>Retry eligibility check <ArrowRight size={16} /></button>
@@ -150,6 +156,9 @@ export default function InternshipsPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [loadedDetailsKey, setLoadedDetailsKey] = useState('')
+  const returnTo = programSlug && activePlanSlug
+    ? `/internships/${programSlug}?plan=${encodeURIComponent(activePlanSlug)}`
+    : programSlug ? `/internships/${programSlug}` : '/internships'
 
   useEffect(() => {
     let active = true
@@ -282,6 +291,7 @@ export default function InternshipsPage() {
           busy={busy}
           error={error}
           user={user}
+          returnTo={returnTo}
         />
       ) : <div className="internship-empty">{error || 'Loading published internship details…'}<Link to="/internships">Browse internships</Link></div>}
       {visibleProgram && <div className="internship-detail-footer"><BookOpen size={16} /> Course content and completion requirements are verified by the JoduSkills learning backend.</div>}

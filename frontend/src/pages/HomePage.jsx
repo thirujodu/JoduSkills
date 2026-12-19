@@ -1,9 +1,12 @@
+import { useEffect, useState } from 'react'
 import { ArrowRight, ArrowUpRight, BookOpenCheck, BriefcaseBusiness, Check, Code2, GraduationCap, Laptop, Play, Sparkles, TerminalSquare } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import ButtonLink from '../components/ButtonLink'
 import CourseCard from '../components/CourseCard'
+import MiniProjectCard from '../components/MiniProjectCard'
 import SectionHeading from '../components/SectionHeading'
 import { courses, featuredCourseSlugs } from '../data/courses'
+import { miniProjectService } from '../services/api'
 
 const pathways = [
   { icon: Code2, title: 'Learn by doing', text: 'Short, clear lessons lead into hands-on practice so concepts stick.' },
@@ -13,6 +16,27 @@ const pathways = [
 
 export default function HomePage() {
   const featured = featuredCourseSlugs.map((slug) => courses.find((course) => course.slug === slug))
+  const [miniProjects, setMiniProjects] = useState([])
+  const [projectsLoading, setProjectsLoading] = useState(true)
+  const [projectsError, setProjectsError] = useState('')
+  const [projectsRetry, setProjectsRetry] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    miniProjectService.list({ limit: 3 })
+      .then((data) => {
+        if (!active) return
+        if (!Array.isArray(data)) throw new Error('The Mini Projects response was not a list.')
+        setMiniProjects(data)
+        setProjectsError('')
+      })
+      .catch((error) => {
+        if (active) setProjectsError(error.message || 'Unable to load Mini Projects.')
+      })
+      .finally(() => active && setProjectsLoading(false))
+    return () => { active = false }
+  }, [projectsRetry])
+
   return (
     <>
       <section className="hero-section">
@@ -48,6 +72,17 @@ export default function HomePage() {
       <section className="section container">
         <SectionHeading eyebrow="Choose your starting point" title="Skills for the work ahead" description="Explore thoughtfully structured courses, designed to turn curiosity into practical capability." action={<Link className="text-link" to="/courses">Browse all courses <ArrowRight size={16} /></Link>} />
         <div className="course-grid">{featured.map((course) => <CourseCard key={course.slug} course={course} />)}</div>
+      </section>
+
+      <section className="section container mini-project-showcase" aria-labelledby="featured-mini-projects-title">
+        <SectionHeading eyebrow="Practice what you learn" title="Featured Mini Projects" description="Build practical skills with optional projects from our published courses." action={<Link className="text-link" to="/projects">Browse all Mini Projects <ArrowRight size={16} /></Link>} />
+        {projectsLoading
+          ? <div className="route-loading" role="status">Loading Mini Projects…</div>
+          : projectsError
+            ? <div className="empty-state" role="alert"><h2>Featured Mini Projects unavailable</h2><p>{projectsError}</p><button type="button" className="button button-outline" onClick={() => { setProjectsLoading(true); setProjectsRetry((retry) => retry + 1) }}>Try again</button></div>
+            : miniProjects.length
+              ? <div className="course-project-card-grid">{miniProjects.map((project) => <MiniProjectCard project={project} courseSlug={project.course.slug} showCourse key={project.id} />)}</div>
+              : <div className="course-projects-empty"><p>No Mini Projects have been published yet.</p><Link className="text-link" to="/projects">Browse all Mini Projects <ArrowRight size={15} /></Link></div>}
       </section>
 
       <section className="learning-feature">

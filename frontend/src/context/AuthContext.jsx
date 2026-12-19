@@ -28,8 +28,10 @@ export function AuthProvider({ children }) {
     return () => { active = false }
   }, [])
 
-  const login = useCallback(async (credentials) => {
-    const data = await authService.login(credentials)
+  const login = useCallback(async (credentials, portal = 'student') => {
+    const data = portal === 'student'
+      ? await authService.login(credentials)
+      : await authService.portalLogin(portal, credentials)
     setAccessToken(data.access)
     const profile = await authService.me()
     setUser(profile)

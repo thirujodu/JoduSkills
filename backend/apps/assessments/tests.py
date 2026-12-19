@@ -5,7 +5,14 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
-from apps.assessments.models import Assessment, AssessmentAttempt, AssessmentResponse, MCQOption, MCQQuestion
+from apps.assessments.models import (
+    Assessment,
+    AssessmentAttempt,
+    AssessmentResponse,
+    GuestAssessmentAttempt,
+    MCQOption,
+    MCQQuestion,
+)
 from apps.assessments.services import validate_assessment_publication
 from apps.courses.models import (
     Category, CodeExample, ContentBlock, Course, InterviewQuestion, Module,
@@ -155,6 +162,45 @@ class AssessmentApiTests(TransactionTestCase):
 
         from apps.learning.models import Enrollment
         Enrollment.objects.create(student=self.student, course=course)
+
+    def test_guest_practice_attempt_is_rejected_for_paid_courses(self):
+        paid_course = Course.objects.create(
+            category=self.topic.module.course.category,
+            title="Paid course",
+            slug="paid-assessment-course",
+            short_description="A paid course.",
+            description="Published paid course.",
+            status=Course.Status.PUBLISHED,
+            is_free=False,
+            created_by=self.student,
+        )
+        module = Module.objects.create(
+            course=paid_course,
+            title="Basics",
+            slug="paid-assessment-module",
+            is_published=True,
+        )
+        topic = Topic.objects.create(
+            module=module,
+            title="Variables",
+            slug="paid-assessment-topic",
+            is_published=True,
+        )
+        assessment = Assessment.objects.create(
+            topic=topic,
+            title="Paid practice",
+            is_published=True,
+        )
+
+        response = self.client.post(
+            f"/api/v1/guest/assessments/{assessment.id}/start/",
+            {},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["code"], "ENROLLMENT_REQUIRED")
+        self.assertFalse(GuestAssessmentAttempt.objects.filter(assessment=assessment).exists())
 
     def test_attempt_start_and_passed_submission(self):
         started = self.client.post(
@@ -475,3 +521,94 @@ class AssessmentApiTests(TransactionTestCase):
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.json()["question_results"][0]["question_text"], "What is a variable?")
         self.assertNotEqual(result.json()["question_results"][0]["explanation"], "Edited explanation")
+
+    def test_guest_practice_grades_server_side_without_creating_official_progress(self):
+        from rest_framework.test import APIClient
+
+        guest_client = APIClient()
+        started = guest_client.post(
+            f"/api/v1/guest/assessments/{self.assessment.id}/start/",
+            {},
+            format="json",
+        )
+        self.assertEqual(started.status_code, 201)
+        self.assertNotIn("correct_option_id", str(started.json()))
+        self.assertEqual(started.json()["practice_mode"], "guest")
+
+        submitted = guest_client.post(
+            f"/api/v1/guest/assessment-attempts/{started.json()['token']}/submit/",
+            {
+                "answers": [{
+                    "question_id": str(self.question.id),
+                    "selected_option_id": str(self.correct.id),
+                }],
+                "is_passed": False,
+                "percentage": 0,
+            },
+            format="json",
+        )
+        self.assertEqual(submitted.status_code, 200)
+        self.assertTrue(submitted.json()["is_passed"])
+        self.assertFalse(submitted.json()["official_progress_updated"])
+        self.assertEqual(submitted.json()["question_results"][0]["correct_option_id"], str(self.correct.id))
+        self.assertEqual(AssessmentAttempt.objects.filter(student=self.student).count(), 0)
+        self.assertEqual(GuestAssessmentAttempt.objects.count(), 1)
+
+    def test_guest_practice_cannot_start_unpublished_assessment(self):
+        from rest_framework.test import APIClient
+
+        self.assessment.is_published = False
+        self.assessment.save(update_fields=["is_published", "updated_at"])
+        response = APIClient().post(
+            f"/api/v1/guest/assessments/{self.assessment.id}/start/",
+            {},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_guest_practice_attempt_cannot_be_submitted_twice(self):
+        from rest_framework.test import APIClient
+
+        guest_client = APIClient()
+        started = guest_client.post(
+            f"/api/v1/guest/assessments/{self.assessment.id}/start/",
+            {},
+            format="json",
+        ).json()
+        answer = {
+            "answers": [{
+                "question_id": str(self.question.id),
+                "selected_option_id": str(self.correct.id),
+            }]
+        }
+        first = guest_client.post(
+            f"/api/v1/guest/assessment-attempts/{started['token']}/submit/",
+            answer,
+            format="json",
+        )
+        second = guest_client.post(
+            f"/api/v1/guest/assessment-attempts/{started['token']}/submit/",
+            answer,
+            format="json",
+        )
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(second.json()["code"], "ATTEMPT_NOT_IN_PROGRESS")
+
+    def test_guest_practice_rejects_malformed_answers(self):
+        from rest_framework.test import APIClient
+
+        guest_client = APIClient()
+        started = guest_client.post(
+            f"/api/v1/guest/assessments/{self.assessment.id}/start/",
+            {},
+            format="json",
+        ).json()
+        response = guest_client.post(
+            f"/api/v1/guest/assessment-attempts/{started['token']}/submit/",
+            {"answers": ["invalid"]},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["answers"], "Each answer must be an object.")

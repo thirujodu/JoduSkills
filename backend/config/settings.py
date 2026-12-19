@@ -128,8 +128,11 @@ REST_FRAMEWORK = {
         "anon": "30/min",
         "user": "120/min",
         "auth": "10/min",
+        "public_learning": "120/min",
+        "guest_assessment": "20/min",
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "apps.core.exception_handlers.cms_exception_handler",
 }
 
 SIMPLE_JWT = {
