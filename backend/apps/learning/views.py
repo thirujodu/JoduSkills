@@ -22,6 +22,14 @@ class EnrollmentCreateView(APIView):
         course = Course.objects.publicly_visible().filter(slug=course_slug).first()
         if not course:
             return Response({"detail": "Course is not available for enrollment."}, status=status.HTTP_404_NOT_FOUND)
+        if not course.is_free:
+            return Response(
+                {
+                    "code": "PAYMENT_REQUIRED",
+                    "detail": "Paid course enrollment is available only through the supported payment workflow.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
         enrollment, created = Enrollment.objects.get_or_create(
             student=request.user,
             course=course,

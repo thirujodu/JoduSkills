@@ -150,9 +150,9 @@ class ResendReadinessTests(TestCase):
             ):
                 if is_test_sender(sender) or not verified:
                     with self.assertRaises(CommandError):
-                        call_command("check_production_readiness", stdout=output)
+                        call_command("check_production_readiness", stdout=output, no_color=True)
                 else:
-                    call_command("check_production_readiness", stdout=output)
+                    call_command("check_production_readiness", stdout=output, no_color=True)
         return output.getvalue()
 
     def test_test_sender_fails_readiness_even_if_provider_reports_verified(self):

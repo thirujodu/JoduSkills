@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.certificates.services import certificate_eligibility, verification_url
+from apps.core.throttles import PublicLearningRateThrottle
 from apps.payments.services import payment_checkout_enabled
 
 from .models import (
@@ -75,6 +76,7 @@ def assigned_enrollment_or_404(enrollment_id, mentor):
 
 class InternshipProgramListView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [PublicLearningRateThrottle]
 
     def get(self, request):
         plans = InternshipPlan.objects.filter(is_published=True)
@@ -95,6 +97,7 @@ class InternshipProgramListView(APIView):
 
 class InternshipProgramDetailView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [PublicLearningRateThrottle]
 
     def get(self, request, program_slug):
         program = get_object_or_404(

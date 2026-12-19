@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Bell, BookMarked, BookOpen, ChevronRight, ClipboardCheck, GraduationCap, LayoutDashboard, LogOut, Menu, Settings, X } from 'lucide-react'
 import { internshipService, learningService } from '../services/api'
 import useAuth from '../hooks/useAuth'
@@ -12,6 +12,7 @@ export default function DashboardPage() {
   const [internshipError, setInternshipError] = useState('')
   const { user, logout } = useAuth()
   const location = useLocation()
+  const navigate = useNavigate()
 
   useEffect(() => {
     let active = true
@@ -41,6 +42,14 @@ export default function DashboardPage() {
     ? [data.profile.first_name, data.profile.last_name].filter(Boolean).join(' ') || data.profile.username
     : user?.username || 'Learner'
 
+  async function handleLogout() {
+    try {
+      await logout()
+    } finally {
+      navigate('/', { replace: true })
+    }
+  }
+
   return (
     <div className="dashboard-wrap">
       <aside className={`dashboard-sidebar ${menuOpen ? 'dashboard-sidebar-open' : ''}`}>
@@ -57,7 +66,7 @@ export default function DashboardPage() {
           <Link className="dashboard-nav-item" to="/dashboard"><ClipboardCheck size={17} />Quizzes & practice</Link>
           <Link className="dashboard-nav-item" to="/dashboard"><Settings size={17} />Account settings</Link>
         </nav>
-        <button type="button" className="dashboard-logout" onClick={logout}><LogOut size={17} /> Log out</button>
+        <button type="button" className="dashboard-logout" onClick={handleLogout}><LogOut size={17} /> Log out</button>
       </aside>
       {menuOpen && <button className="sidebar-scrim dashboard-scrim" aria-label="Close dashboard menu" onClick={() => setMenuOpen(false)} />}
       <div className="dashboard-main">

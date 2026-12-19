@@ -51,7 +51,7 @@ Run a read-only publication readiness check:
 
 For a draft Python course, the command validates the intended reviewed content independently of its current publication flags and does not change database records. It checks lesson, example/output, interview, exercise, required assessment/options, and project quality; missing optional study materials do not block readiness. Unrelated draft resources remain excluded.
 
-The local Python readiness check passed with 3 modules, 9 topics, 99 lesson blocks, 27 examples, 135 interview questions, 27 exercises, 9 required assessments, 90 MCQs, 360 options, and 3 mini projects. The course remains a draft. After a human completes the editorial review, publication can be performed explicitly:
+The local Python readiness check passed with 3 modules, 9 topics, 99 lesson blocks, 27 examples, 135 interview questions, 27 exercises, 9 required assessments, 90 MCQs, 360 options, and 3 mini projects. The live database currently reports Python Programming as **DRAFT**. After a human completes the editorial review, publication can be performed explicitly:
 
 ```powershell
 .\.venv\Scripts\python.exe manage.py validate_publication python-programming --publish

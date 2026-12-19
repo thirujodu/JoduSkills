@@ -51,9 +51,12 @@ export default function CodeBlock({ code, language = 'python', label = 'example.
             {copied ? <Check size={14} /> : <Clipboard size={14} />}{copied ? 'Copied' : 'Copy code'}
           </button>
         </div>
-        <pre><code>{language === 'python'
-          ? tokenizePython(code).map((token, index) => <span className={token.className} key={`${index}-${token.text}`}>{token.text}</span>)
-          : code}</code></pre>
+        <div className="code-editor-body">
+          <div className="code-line-numbers" aria-hidden="true">{code.split('\n').map((_, index) => <span key={index}>{index + 1}</span>)}</div>
+          <pre><code>{language.toLowerCase() === 'python'
+            ? tokenizePython(code).map((token, index) => <span className={token.className} key={`${index}-${token.text}`}>{token.text}</span>)
+            : code}</code></pre>
+        </div>
       </div>
       {copyError && <p className="form-note" role="status">{copyError}</p>}
     </>

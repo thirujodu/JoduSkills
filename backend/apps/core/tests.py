@@ -13,6 +13,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.core.management.commands.check_production_readiness import Command
+from apps.courses.models import Category, Course, Module, Topic
 
 
 class AdminDashboardTests(TestCase):
@@ -43,6 +44,80 @@ class AdminDashboardTests(TestCase):
         self.assertEqual(response.json()["enrollments"]["total"], 0)
         self.assertEqual(response.json()["payments"]["verified"], 0)
         self.assertEqual(response.json()["certificates"]["valid"], 0)
+
+    def test_dashboard_topic_counts_are_disjoint_and_student_visibility_is_parent_aware(self):
+        category = Category.objects.create(name="Dashboard", slug="dashboard")
+        draft_course = Course.objects.create(
+            category=category,
+            title="Draft course",
+            slug="dashboard-draft-course",
+            short_description="Draft course.",
+            created_by=self.admin,
+        )
+        draft_module = Module.objects.create(
+            course=draft_course,
+            title="Internal module",
+            slug="internal-module",
+            is_published=False,
+        )
+        hidden_topic = Topic.objects.create(
+            module=draft_module,
+            title="Hidden by course",
+            slug="hidden-by-course",
+            is_published=True,
+        )
+        draft_topic = Topic.objects.create(
+            module=draft_module,
+            title="Draft topic",
+            slug="draft-topic",
+        )
+
+        published_course = Course.objects.create(
+            category=category,
+            title="Published course",
+            slug="dashboard-published-course",
+            short_description="Published course.",
+            description="Published course description.",
+            status=Course.Status.PUBLISHED,
+            created_by=self.admin,
+        )
+        unpublished_module = Module.objects.create(
+            course=published_course,
+            title="Unpublished module",
+            slug="unpublished-module",
+            is_published=False,
+        )
+        visible_topic = Topic.objects.create(
+            module=unpublished_module,
+            title="Visible flat topic",
+            slug="visible-flat-topic",
+            is_published=True,
+        )
+
+        self.client.force_authenticate(self.admin)
+        response = self.client.get("/api/v1/admin/dashboard/")
+
+        self.assertEqual(response.status_code, 200)
+        content = response.json()["content"]
+        self.assertEqual(content["topics"], 3)
+        self.assertEqual(content["published_topics"], 2)
+        self.assertEqual(content["draft_topics"], 1)
+        self.assertEqual(content["visible_topics"], 1)
+        self.assertEqual(content["hidden_by_parent"], 1)
+        self.assertEqual(content["published_topics"] + content["draft_topics"], content["topics"])
+        self.assertEqual(
+            content["topic_counting_rules"]["hidden_by_parent"],
+            "Published topics failing the parent course/category visibility rule; this is a subset of published, not an additional total.",
+        )
+        summaries = {item["id"]: item for item in response.json()["course_publication"]}
+        self.assertEqual(summaries[draft_course.pk]["total_topics"], 2)
+        self.assertEqual(summaries[draft_course.pk]["visible_topics"], 0)
+        self.assertEqual(summaries[draft_course.pk]["draft_topics"], 1)
+        self.assertEqual(summaries[published_course.pk]["total_topics"], 1)
+        self.assertEqual(summaries[published_course.pk]["visible_topics"], 1)
+        self.assertEqual(summaries[published_course.pk]["draft_topics"], 0)
+        self.assertTrue(hidden_topic.is_published)
+        self.assertTrue(visible_topic.is_published)
 
 
 class HealthCheckTests(TestCase):

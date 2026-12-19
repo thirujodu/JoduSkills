@@ -46,6 +46,15 @@ export default function SiteHeader() {
     setOpen(false)
   }
 
+  async function handleLogout() {
+    const destination = isMentor ? '/mentor-login' : isAdmin ? '/admin-login' : '/'
+    try {
+      await logout()
+    } finally {
+      navigate(destination, { replace: true })
+    }
+  }
+
   return (
     <header className={`site-header ${user ? 'student-site-header' : ''}`} id="top">
       <div className="header-inner">
@@ -55,7 +64,7 @@ export default function SiteHeader() {
         </Link>
         <nav className={`primary-nav ${open ? 'nav-open' : ''}`} aria-label={user ? isMentor ? 'Mentor navigation' : isAdmin ? 'Admin navigation' : 'Student navigation' : 'Main navigation'}>
           {visibleNavItems.map((item) => <Link key={item.to} to={item.to} onClick={() => setOpen(false)}>{item.label}</Link>)}
-          {!loading && <div className="mobile-auth">{user ? <><span>{user.username || 'Student'}</span><button type="button" onClick={logout}>Log out</button></> : <><Link to="/login">Log in</Link><Link to="/register">Create account</Link></>}</div>}
+          {!loading && <div className="mobile-auth">{user ? <><span>{user.username || 'Student'}</span><button type="button" onClick={handleLogout}>Log out</button></> : <><Link to="/login">Log in</Link><Link to="/register">Create account</Link></>}</div>}
         </nav>
         <div className="header-actions">
           {!loading && !user && <form className="global-search" role="search" onSubmit={search}>
@@ -64,7 +73,7 @@ export default function SiteHeader() {
           <button type="button" className="icon-button theme-toggle" onClick={toggleTheme} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}>
             {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
           </button>
-          {user ? <><span className="student-header-name">{user.username || 'Student'}</span><button type="button" className="button button-outline" onClick={logout}>Log out</button></> : !loading && <><Link className="login-link" to="/login">Log in</Link><Link className="button button-primary header-register" to="/register">Register</Link></>}
+          {user ? <><span className="student-header-name">{user.username || 'Student'}</span><button type="button" className="button button-outline" onClick={handleLogout}>Log out</button></> : !loading && <><Link className="login-link" to="/login">Log in</Link><Link className="button button-primary header-register" to="/register">Register</Link></>}
         </div>
         {!loading && <button className="icon-button mobile-menu" type="button" aria-label={open ? 'Close navigation' : 'Open navigation'} onClick={() => setOpen((value) => !value)}>
           {open ? <X size={21} /> : <Menu size={21} />}

@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Max
 from django.core.validators import URLValidator
 from django.utils.html import strip_tags
 from django.utils import timezone
@@ -37,6 +38,15 @@ class CourseQuerySet(models.QuerySet):
             published_at__isnull=False,
         )
 
+    def publicly_listed(self):
+        return self.filter(category__is_active=True).filter(
+            models.Q(
+                status=Course.Status.PUBLISHED,
+                published_at__isnull=False,
+            )
+            | models.Q(status=Course.Status.COMING_SOON)
+        )
+
 
 class Course(TimestampedModel):
     class Difficulty(models.TextChoices):
@@ -47,6 +57,7 @@ class Course(TimestampedModel):
 
     class Status(models.TextChoices):
         DRAFT = "DRAFT", "Draft"
+        COMING_SOON = "COMING_SOON", "Coming soon"
         PUBLISHED = "PUBLISHED", "Published"
         ARCHIVED = "ARCHIVED", "Archived"
 
@@ -144,11 +155,12 @@ class Topic(TimestampedModel):
     learning_objectives = models.TextField(blank=True)
     estimated_read_time_minutes = models.PositiveIntegerField(default=0)
     display_order = models.PositiveIntegerField(default=0)
+    course_display_order = models.PositiveIntegerField(default=0, editable=False)
     requires_assessment = models.BooleanField(default=True)
     is_published = models.BooleanField(default=False)
 
     class Meta:
-        ordering = ["display_order", "id"]
+        ordering = ["course_display_order", "module__display_order", "display_order", "id"]
         constraints = [
             models.UniqueConstraint(fields=["module", "slug"], name="unique_topic_slug_per_module"),
         ]
@@ -158,7 +170,20 @@ class Topic(TimestampedModel):
         return f"{self.module.title} / {self.title}"
 
     def is_publicly_visible(self):
-        return self.is_published and self.module.is_publicly_visible()
+        course = self.module.course
+        return (
+            self.is_published
+            and course.status == Course.Status.PUBLISHED
+            and course.category.is_active
+            and course.published_at is not None
+        )
+
+    def save(self, *args, **kwargs):
+        if not self.course_display_order and self.module_id:
+            siblings = Topic.objects.filter(module__course_id=self.module.course_id)
+            maximum = siblings.aggregate(value=Max("course_display_order"))["value"] or 0
+            self.course_display_order = max(maximum, siblings.count()) + 1
+        super().save(*args, **kwargs)
 
 
 class ContentBlock(TimestampedModel):
@@ -207,11 +232,33 @@ class ContentBlock(TimestampedModel):
         super().clean()
         if self.block_type in {self.BlockType.PARAGRAPH, self.BlockType.RICH_TEXT} and not strip_tags(self.body).strip():
             raise ValidationError({"body": "This content block requires body text."})
+        if (
+            self.block_type == self.BlockType.RICH_TEXT
+            and isinstance(self.structured_data, dict)
+            and self.structured_data.get("editor_type") == "attachment"
+        ):
+            attachment_url = self.structured_data.get("url")
+            if not attachment_url:
+                raise ValidationError({"structured_data": "Attachment blocks require an HTTP(S) URL."})
+            try:
+                URLValidator(schemes=["http", "https"])(attachment_url)
+            except ValidationError as error:
+                raise ValidationError({"structured_data": "Attachment URLs must use HTTP or HTTPS."}) from error
         if self.block_type == self.BlockType.CODE and not self.source_code.strip():
             raise ValidationError({"source_code": "Code blocks require source code."})
         if self.block_type == self.BlockType.IMAGE:
-            if not self.image:
-                raise ValidationError({"image": "Image blocks require an image."})
+            external_url = (
+                self.structured_data.get("url")
+                if isinstance(self.structured_data, dict)
+                else None
+            )
+            if not self.image and not external_url:
+                raise ValidationError({"image": "Image blocks require an upload or an HTTP(S) URL."})
+            if not self.image and external_url:
+                try:
+                    URLValidator(schemes=["http", "https"])(external_url)
+                except ValidationError as error:
+                    raise ValidationError({"structured_data": "Image URLs must use HTTP or HTTPS."}) from error
             if not self.image_alt_text.strip():
                 raise ValidationError({"image_alt_text": "Image blocks require alternative text."})
         if self.block_type == self.BlockType.TABLE:

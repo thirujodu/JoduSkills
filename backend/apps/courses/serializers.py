@@ -21,7 +21,7 @@ class CourseListSerializer(serializers.ModelSerializer):
         model = Course
         fields = (
             "id", "title", "slug", "category", "thumbnail", "short_description",
-            "difficulty", "estimated_duration_minutes", "is_free",
+            "difficulty", "estimated_duration_minutes", "is_free", "status",
             "published_module_count", "published_topic_count",
         )
 
@@ -49,7 +49,7 @@ class CourseDetailSerializer(serializers.ModelSerializer):
             "id", "title", "slug", "category", "thumbnail", "short_description",
             "description", "difficulty", "language", "prerequisites",
             "learning_outcomes", "estimated_duration_minutes", "is_free",
-            "sequential_learning_enabled",
+            "sequential_learning_enabled", "status",
         )
 
 
@@ -94,7 +94,7 @@ class PracticeExerciseSerializer(serializers.ModelSerializer):
         fields = (
             "id", "title", "problem_statement", "requirements", "difficulty",
             "programming_language", "sample_input", "expected_output", "hints",
-            "display_order",
+            "solution_code", "solution_explanation", "display_order",
         )
 
 

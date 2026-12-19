@@ -92,12 +92,23 @@ class AuthenticationApiTests(TestCase):
         self.assertEqual(response.json()["code"], "registration_disabled")
         self.assertFalse(get_user_model().objects.filter(username="closed-registration").exists())
 
-    def test_auth_scoped_rate_is_applied_to_authentication_endpoints(self):
-        responses = [self.client.get("/api/v1/auth/csrf/") for _ in range(11)]
+    def test_auth_scoped_rate_is_applied_to_login(self):
+        responses = [
+            self.client.post(
+                "/api/v1/auth/login/",
+                {"username": "rate-limit-user", "password": "invalid-password"},
+                content_type="application/json",
+            )
+            for _ in range(11)
+        ]
         self.assertEqual(
             [response.status_code for response in responses],
-            [200] * 10 + [429],
+            [401] * 10 + [429],
         )
+
+    def test_csrf_token_uses_general_throttle_instead_of_auth_scope(self):
+        responses = [self.client.get("/api/v1/auth/csrf/") for _ in range(11)]
+        self.assertEqual([response.status_code for response in responses], [200] * 11)
 
     def test_registration_login_profile_and_password_change(self):
         registration = self.client.post("/api/v1/auth/register/", {
@@ -156,6 +167,89 @@ class AuthenticationApiTests(TestCase):
             "confirm_password": "Long-valid-password-123",
         }, content_type="application/json")
         self.assertEqual(response.status_code, 400)
+
+    def test_portal_login_enforces_role_boundaries(self):
+        student = get_user_model().objects.create_user(
+            username="portal-student",
+            email="portal-student@example.com",
+            password="Long-valid-password-123",
+            role="STUDENT",
+        )
+        admin = get_user_model().objects.create_user(
+            username="portal-admin",
+            email="portal-admin@example.com",
+            password="Long-valid-password-123",
+            role="ADMIN",
+        )
+        content_manager = get_user_model().objects.create_user(
+            username="portal-content",
+            email="portal-content@example.com",
+            password="Long-valid-password-123",
+            role="CONTENT_MANAGER",
+        )
+        mentor = get_user_model().objects.create_user(
+            username="portal-mentor",
+            email="portal-mentor@example.com",
+            password="Long-valid-password-123",
+            role="MENTOR",
+        )
+
+        student_login = self.client.post("/api/v1/auth/login/", {
+            "username": student.username,
+            "password": "Long-valid-password-123",
+        }, content_type="application/json")
+        admin_login = self.client.post("/api/v1/auth/admin/login/", {
+            "username": admin.username,
+            "password": "Long-valid-password-123",
+        }, content_type="application/json")
+        content_login = self.client.post("/api/v1/auth/admin/login/", {
+            "username": content_manager.username,
+            "password": "Long-valid-password-123",
+        }, content_type="application/json")
+        mentor_login = self.client.post("/api/v1/auth/mentor/login/", {
+            "username": mentor.username,
+            "password": "Long-valid-password-123",
+        }, content_type="application/json")
+
+        self.assertEqual(student_login.status_code, 200)
+        self.assertEqual(admin_login.status_code, 200)
+        self.assertEqual(content_login.status_code, 200)
+        self.assertEqual(mentor_login.status_code, 200)
+
+        rejected = [
+            self.client.post("/api/v1/auth/admin/login/", {
+                "username": student.username,
+                "password": "Long-valid-password-123",
+            }, content_type="application/json"),
+            self.client.post("/api/v1/auth/login/", {
+                "username": admin.username,
+                "password": "Long-valid-password-123",
+            }, content_type="application/json"),
+            self.client.post("/api/v1/auth/mentor/login/", {
+                "username": admin.username,
+                "password": "Long-valid-password-123",
+            }, content_type="application/json"),
+        ]
+        self.assertEqual([response.status_code for response in rejected], [401, 401, 401])
+        self.assertEqual(
+            [response.json()["detail"] for response in rejected],
+            ["Invalid credentials or unauthorized portal."] * 3,
+        )
+
+    def test_inactive_account_is_rejected_by_all_portals(self):
+        user = get_user_model().objects.create_user(
+            username="inactive-portal-user",
+            email="inactive-portal@example.com",
+            password="Long-valid-password-123",
+            role="MENTOR",
+            is_active=False,
+        )
+        response = self.client.post("/api/v1/auth/mentor/login/", {
+            "username": user.username,
+            "password": "Long-valid-password-123",
+        }, content_type="application/json")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["detail"], "Invalid credentials or unauthorized portal.")
 
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")

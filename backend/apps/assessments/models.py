@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -176,4 +178,47 @@ class AssessmentResponse(TimestampedModel):
                 fields=["attempt", "question_snapshot_reference"],
                 name="unique_attempt_question_response",
             )
+        ]
+
+
+class GuestAssessmentAttempt(TimestampedModel):
+    class Status(models.TextChoices):
+        IN_PROGRESS = "IN_PROGRESS", "In progress"
+        SUBMITTED = "SUBMITTED", "Submitted"
+        EXPIRED = "EXPIRED", "Expired"
+
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    assessment = models.ForeignKey(
+        Assessment,
+        on_delete=models.PROTECT,
+        related_name="guest_attempts",
+    )
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.IN_PROGRESS)
+    total_questions = models.PositiveIntegerField(default=0)
+    answered_questions = models.PositiveIntegerField(default=0)
+    correct_answers = models.PositiveIntegerField(default=0)
+    incorrect_answers = models.PositiveIntegerField(default=0)
+    total_marks = models.PositiveIntegerField(default=0)
+    obtained_marks = models.PositiveIntegerField(default=0)
+    percentage = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    passing_percentage_snapshot = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(100)]
+    )
+    question_snapshot = models.JSONField(default=dict)
+    is_passed = models.BooleanField(default=False)
+    started_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(blank=True, null=True)
+    expires_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["-started_at"]
+        indexes = [
+            models.Index(
+                fields=["token", "status", "expires_at"],
+                name="assessments_token_s_77c8db_idx",
+            ),
+            models.Index(
+                fields=["expires_at"],
+                name="assessments_expires_4fb391_idx",
+            ),
         ]

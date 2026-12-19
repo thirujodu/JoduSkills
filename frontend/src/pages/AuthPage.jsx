@@ -8,6 +8,10 @@ import { dashboardPathForRole } from '../utils/roleNavigation'
 const publicRegistrationEnabled = import.meta.env.VITE_ENABLE_PUBLIC_REGISTRATION === 'true'
   || (import.meta.env.DEV && import.meta.env.VITE_ENABLE_PUBLIC_REGISTRATION !== 'false')
 
+function safeReturnTo(value) {
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : ''
+}
+
 const headings = {
   login: ['Welcome back', 'Sign in to pick up where you left off.'],
   register: ['Create your account', 'Start learning at your own pace.'],
@@ -35,12 +39,13 @@ export default function AuthPage({ mode }) {
   const [values, setValues] = useState({ fullName: '', email: '', mobile: '', qualification: '', year: '' })
   const [username, setUsername] = useState('')
   const [loading, setLoading] = useState(false)
-  const { login, register } = useAuth()
+  const { user, login, register, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const resetUid = searchParams.get('uid') || ''
   const resetToken = searchParams.get('token') || ''
+  const returnTo = safeReturnTo(searchParams.get('returnTo') || location.state?.from)
   const isRegister = mode === 'register'
   const isForgot = mode === 'forgot'
   const isReset = mode === 'reset'
@@ -48,6 +53,30 @@ export default function AuthPage({ mode }) {
   const [title, subtitle] = registrationDisabled
     ? ['Registration is coming soon', 'We are confirming privacy and launch details before opening public accounts.']
     : headings[mode] || headings.login
+  const [switching, setSwitching] = useState(false)
+
+  async function switchAccount() {
+    setSwitching(true)
+    try {
+      await logout()
+    } finally {
+      setSwitching(false)
+    }
+  }
+
+  if (mode === 'login' && user && user.role !== 'STUDENT') {
+    return (
+      <div className="auth-page container">
+        <div className="auth-form-side auth-form-side-only"><div className="auth-form-wrap">
+          <span className="eyebrow">ACCOUNT SWITCH REQUIRED</span>
+          <h1>Use the correct login portal</h1>
+          <p className="auth-subtitle">You are currently signed in as {user.username}. Log out before using the student login.</p>
+          <button type="button" className="button button-primary button-full" disabled={switching} onClick={switchAccount}>{switching ? 'Signing out…' : 'Log out and switch account'} <ArrowRight size={16} /></button>
+          <Link className="auth-switch-link" to={dashboardPathForRole(user.role)}>Return to your dashboard <ArrowRight size={14} /></Link>
+        </div></div>
+      </div>
+    )
+  }
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -86,10 +115,10 @@ export default function AuthPage({ mode }) {
           qualification: values.qualification,
           graduation_year: values.year ? Number(values.year) : null,
         })
-        navigate(location.state?.from || dashboardPathForRole(profile.role), { replace: true })
+        navigate(returnTo || dashboardPathForRole(profile.role), { replace: true })
       } else {
         const profile = await login({ username: username || values.email, password })
-        navigate(location.state?.from || dashboardPathForRole(profile.role), { replace: true })
+        navigate(returnTo || dashboardPathForRole(profile.role), { replace: true })
       }
     } catch (requestError) {
       const data = requestError.data
@@ -137,8 +166,8 @@ export default function AuthPage({ mode }) {
           <button type="submit" className="button button-primary button-full" disabled={loading}>{loading ? 'Please wait…' : isRegister ? 'Create account' : isForgot ? 'Send reset instructions' : isReset ? 'Reset password' : 'Sign in'} <ArrowRight size={16} /></button>
           <p className="auth-privacy-note"><ShieldCheck size={14} /> Your password is sent securely to Django for verification.</p>
         </form>}
-        {!sent && !isForgot && !isReset && publicRegistrationEnabled && <p className="auth-switch">{isRegister ? 'Already have an account?' : 'New to JoduSkills?'} <Link to={isRegister ? '/login' : '/register'}>{isRegister ? 'Sign in' : 'Create an account'}</Link></p>}
-        {isForgot && !sent && publicRegistrationEnabled && <Link className="auth-switch-link" to="/register">New to JoduSkills? Create an account <ArrowRight size={14} /></Link>}
+        {!sent && !isForgot && !isReset && publicRegistrationEnabled && <p className="auth-switch">{isRegister ? 'Already have an account?' : 'New to JoduSkills?'} <Link to={`${isRegister ? '/login' : '/register'}${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''}`} state={location.state}>{isRegister ? 'Sign in' : 'Create an account'}</Link></p>}
+        {isForgot && !sent && publicRegistrationEnabled && <Link className="auth-switch-link" to={`/register${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''}`} state={location.state}>New to JoduSkills? Create an account <ArrowRight size={14} /></Link>}
       </div></div>
     </div>
   )

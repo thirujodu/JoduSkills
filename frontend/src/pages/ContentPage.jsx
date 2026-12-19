@@ -1,13 +1,7 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, BadgeCheck, Code2, Mail, ShieldCheck } from 'lucide-react'
+import { ArrowRight, BadgeCheck, Mail, ShieldCheck } from 'lucide-react'
 import { courses } from '../data/courses'
 import CourseCard from '../components/CourseCard'
-
-const projects = [
-  { title: 'Personal welcome message', level: 'Starter', topic: 'Python', text: 'Ask for a name, then print a friendly personalized greeting.' },
-  { title: 'Study session planner', level: 'Starter', topic: 'Web development', text: 'Create a responsive page that helps learners organize a simple weekly plan.' },
-  { title: 'Reading list tracker', level: 'Practice', topic: 'JavaScript', text: 'Add, complete, and remove items from a small interactive reading list.' },
-]
 
 const faqs = [
   ['Who can learn on JoduSkills?', 'Students, graduates, and anyone curious about building software skills can explore the learning materials.'],
@@ -18,8 +12,6 @@ const faqs = [
 ]
 
 export default function ContentPage({ type }) {
-  if (type === 'projects') return <div className="container page-wrap"><section className="page-intro"><span className="eyebrow">Learn by making</span><h1>Mini projects, real practice.</h1><p>Small, achievable project prompts help turn new concepts into something you can show.</p></section><div className="project-grid">{projects.map((project) => <article className="project-card" key={project.title}><div className="project-card-icon"><Code2 size={20} /></div><div className="project-topic">{project.topic}<span>{project.level}</span></div><h2>{project.title}</h2><p>{project.text}</p><Link to={`/learn/${project.topic.toLowerCase().replaceAll(' ', '-')}`} className="text-link">View learning path <ArrowRight size={15} /></Link></article>)}</div></div>
-
   if (type === 'certificates') return <div className="container page-wrap"><section className="page-intro"><span className="eyebrow">JoduSkills certificates</span><h1>Official certificates are coming soon.</h1><p>JoduSkills has not enabled official certificate issuance.</p></section><div className="certificate-info"><div className="certificate-preview"><div className="certificate-topline"><span>JODUSKILLS</span><BadgeCheck size={24} /></div><div className="certificate-content"><span>PREVIEW ONLY</span><h2>Certificate of Completion</h2><p>This visual example is not an issued certificate and does not confirm program completion.</p><div className="certificate-lines"><span>LEARNER NAME</span><span>PROGRAM / PROJECT</span></div><small>Demonstration preview — not an issued certificate</small></div></div><div className="certificate-copy"><ShieldCheck size={24} /><h2>Coming Soon</h2><p>Official certificates will remain unavailable until JoduSkills verifies the complete program and evaluation requirements.</p></div></div></div>
 
   if (type === 'verification') return <div className="container page-wrap narrow-page"><section className="page-intro"><span className="eyebrow">Certificate verification</span><h1>Verification is coming soon.</h1><p>Official certificate issuance and verification are not available yet.</p></section><article className="policy-card"><ShieldCheck size={23} /><div><h2>Coming Soon</h2><p>JoduSkills has not issued official certificates. No certificate status can currently be confirmed.</p></div></article></div>

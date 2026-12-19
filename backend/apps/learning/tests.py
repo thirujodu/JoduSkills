@@ -147,3 +147,25 @@ class LearningOwnershipApiTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
         self.assertTrue(Bookmark.objects.filter(pk=self.other_bookmark.id).exists())
+
+    def test_paid_course_cannot_be_activated_through_free_enrollment_endpoint(self):
+        paid_course = Course.objects.create(
+            category=self.topic.module.course.category,
+            title="Paid Java",
+            slug="owned-paid-java",
+            short_description="A paid course.",
+            description="Published paid course.",
+            status=Course.Status.PUBLISHED,
+            is_free=False,
+            created_by=self.student,
+        )
+
+        response = self.client.post(
+            "/api/v1/enrollments/",
+            {"course_slug": paid_course.slug},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["code"], "PAYMENT_REQUIRED")
+        self.assertFalse(Enrollment.objects.filter(student=self.student, course=paid_course).exists())

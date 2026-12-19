@@ -9,6 +9,7 @@ export default function CourseCard({ course }) {
   const moduleCount = course.published_module_count ?? course.modules ?? 0
   const description = course.short_description || course.description
   const thumbnail = course.thumbnail
+  const comingSoon = course.status === 'COMING_SOON'
   return (
     <article className="course-card">
       {thumbnail ? <img className="course-card-thumbnail" src={thumbnail} alt="" /> : <div className={`course-icon icon-${course.color || 'blue'}`}><Icon size={22} strokeWidth={1.8} /></div>}
@@ -17,7 +18,9 @@ export default function CourseCard({ course }) {
       <p>{description}</p>
       <div className="course-card-bottom">
         <span>{moduleCount} modules</span>
-        <Link to={`/learn/${course.slug}`}>Start learning <span aria-hidden="true">→</span></Link>
+        <Link to={comingSoon ? `/courses/${course.slug}` : `/learn/${course.slug}`}>
+          {comingSoon ? 'Coming soon' : 'Start learning'} <span aria-hidden="true">→</span>
+        </Link>
       </div>
     </article>
   )

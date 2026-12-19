@@ -4,6 +4,7 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from rest_framework import serializers
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .models import StudentProfile, User
@@ -65,6 +66,18 @@ class StudentRegistrationSerializer(serializers.ModelSerializer):
 
 class LoginSerializer(TokenObtainPairSerializer):
     username_field = "username"
+
+
+class PortalLoginSerializer(LoginSerializer):
+    def validate(self, attrs):
+        allowed_roles = getattr(self.context.get("view"), "allowed_roles", set())
+        try:
+            data = super().validate(attrs)
+        except AuthenticationFailed:
+            raise AuthenticationFailed("Invalid credentials or unauthorized portal.") from None
+        if not self.user.is_active or self.user.role not in allowed_roles:
+            raise AuthenticationFailed("Invalid credentials or unauthorized portal.")
+        return data
 
 
 class StudentProfileSerializer(serializers.ModelSerializer):
